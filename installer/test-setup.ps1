@@ -32,7 +32,7 @@ try {
   if (Test-Path $runtime) { throw 'Invalid VLC setup changed runtime' }
   $tests += 'Invalid VLC folder rejected before installation'
   New-Item -ItemType Directory -Force (Split-Path $config) | Out-Null
-  $original = "[core]`r`nextraintf=gestures`r`n#audio-visual=`r`nvolume=87`r`n[qt]`r`n#qt-video-autoresize=1`r`n"
+  $original = "[core]`r`nextraintf=gestures`r`n#audio-visual=`r`nvolume=87`r`n[avcodec]`r`navcodec-hw=d3d11va`r`n[qt]`r`n#qt-video-autoresize=1`r`n"
   [IO.File]::WriteAllText($config,$original)
   $vlc = Join-Path $env:ProgramFiles 'VideoLAN\VLC'
   $privateVlc = StartPrivateVlc
@@ -41,22 +41,23 @@ try {
     $privateVlc.Refresh()
     if ($privateVlc.HasExited) { throw 'Setup closed VLC' }
     if (Test-Path $registry) { throw 'Running VLC setup changed registration' }
-    $tests += 'Setup refuses running VLC without terminating it'
+  $tests += 'Setup refuses running VLC without terminating it'
   } finally {
     if (-not $privateVlc.HasExited) { Stop-Process -Id $privateVlc.Id; $privateVlc.WaitForExit() }
   }
+  if (Test-Path -LiteralPath $videoLink) { throw 'Unexpected pre-existing test shortcut' }
+  New-Item -ItemType Directory -Force (Split-Path $videoLink) | Out-Null
+  $shell = New-Object -ComObject WScript.Shell
+  $legacy = $shell.CreateShortcut($videoLink)
+  $legacy.TargetPath = Join-Path $vlc 'vlc.exe'
+  $legacy.Arguments = '--no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto'
+  $legacy.Save()
   foreach ($round in 1..2) {
     $code = RunSetup ('install-'+$round) $vlc
     if ($code -ne 0) { throw "Setup failed: $code; logs: $base" }
     if (-not (Test-Path $registry)) { throw 'Windows Apps entry missing' }
     if (-not (Test-Path (Join-Path $app 'unins000.exe'))) { throw 'Native uninstaller missing' }
-    $shell = New-Object -ComObject WScript.Shell
-    if (-not (Test-Path -LiteralPath $videoLink)) { throw 'Video Start menu entry missing' }
-    $link = $shell.CreateShortcut($videoLink)
-    if ($link.TargetPath -ne (Join-Path $vlc 'vlc.exe') -or
-        $link.Arguments -ne '--no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto') {
-      throw 'Video Start menu entry has the wrong launch parameters'
-    }
+    if (Test-Path -LiteralPath $videoLink) { throw 'Legacy video shortcut remains after setup' }
     $dll = Join-Path $runtime 'plugins\libwaveform_plugin.dll'
     if ((Get-FileHash $dll).Hash -ne (Get-FileHash (Join-Path $root 'native\bin-release\libwaveform_plugin.dll')).Hash) { throw 'Installed DLL differs' }
     $release = Get-Content (Join-Path $root ('dist\VLC-Waveform-'+$Version+'-x64\release-manifest.json')) -Raw | ConvertFrom-Json
@@ -70,11 +71,12 @@ try {
       }
     }
     $text = [IO.File]::ReadAllText($config)
-    if (-not $text.Contains('extraintf=gestures:waveformintf') -or -not $text.Contains('volume=87')) { throw 'Configuration incorrect' }
+    if (-not $text.Contains('extraintf=gestures:waveformintf') -or -not $text.Contains('volume=87') -or
+        -not $text.Contains('avcodec-hw=d3d11va')) { throw 'Configuration incorrect' }
     if ($round -eq 1) { $first = $text } elseif ($first -ne $text) { throw 'Reinstall changed configuration unexpectedly' }
   }
   $tests += 'Offline EXE installation and reinstall; payload hashes and Windows Apps registration correct'
-  $tests += 'Video Start menu shortcut uses the selected VLC and software decoding only for that launch'
+  $tests += 'Legacy video shortcut removed; existing hardware decoder setting preserved'
   $tests += 'All installed source, license and decoder files match release manifest byte for byte'
   $privateVlc = StartPrivateVlc
   try {

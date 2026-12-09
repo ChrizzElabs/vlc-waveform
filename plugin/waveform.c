@@ -10,6 +10,8 @@
 #define VLC_MODULE_COPYRIGHT "VLC Waveform contributors, 2026"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#define COBJMACROS
+#include <d3d11.h>
 #include <shlobj.h>
 #include <stdio.h>
 #include <math.h>
@@ -154,7 +156,7 @@ typedef struct {
     unsigned time_format, fps_index, language;
     ULONGLONG settings_retry;
     bool enabled, settings_dirty, pending_disable;
-    bool video_request, video_selected, video_active, video_software;
+    bool video_request, video_selected, video_active;
     audio_output_t *menu_aout;
     DWORD menu_restore_thread;
     LONG references;
@@ -893,10 +895,8 @@ static DWORD WINAPI Control(void *data)
         bool video=input && var_CountChoices(input,"video-es")>1;
         EnterCriticalSection(&c->lock);
         bool changed=input!=c->input || (!!uri!=!!c->uri) || (uri && c->uri && strcmp(uri,c->uri));
-        bool warn_video=false;
         if(c->video_request && input) {
-            c->video_selected=video && c->video_software;
-            warn_video=video && !c->video_software;
+            c->video_selected=video;
             c->video_request=false;
         }
         bool german=c->language==LANG_DE;
@@ -909,16 +909,6 @@ static DWORD WINAPI Control(void *data)
         was_analyzing_track=analyze;
         free(uri);
         bool show_off_hint=disable && video && video_vout;
-        if(warn_video) {
-            msg_Warn(c->intf,"Waveform video requires software decoding (--avcodec-hw=none)");
-            vout_thread_t *display=input_GetVout(input);
-            if(display) {
-                vout_OSDMessage(display,VOUT_SPU_CHANNEL_OSD,"%s",german?
-                    "Wellenform unter Video: Im Startmenue VLC mit Video-Wellenform oeffnen.":
-                    "Waveform below video: Open VLC mit Video-Wellenform from the Start menu.");
-                vlc_object_release(display);
-            }
-        }
         vout_thread_t *vout=video_active?input_GetVout(input):NULL;
         if(vout!=video_vout) {
             detach_video_filter(video_vout,appended);
@@ -988,10 +978,7 @@ static int OpenInterface(vlc_object_t *obj)
     if(settings && settings[0])wide(settings,c->settings_path,32768);
     free(settings);
     load_settings(c);
-    char *hw=var_InheritString(obj,"avcodec-hw");
-    c->video_software=hw && !strcmp(hw,"none");
-    free(hw);
-    c->video_selected=c->video_software && var_InheritBool(obj,"waveform-video-auto");
+    c->video_selected=var_InheritBool(obj,"waveform-video-auto");
     if(c->video_selected)c->enabled=true;
     char *cache=var_InheritString(obj,"waveform-cache");
     if(cache && cache[0])wide(cache,c->cache_dir,32768);
@@ -1664,6 +1651,36 @@ static void CloseVisual(vlc_object_t *obj)
     destroy_surfaces(v);
     release_context(v->ctx);free(v);
 }
+/* Match VLC 3's Windows D3D11 picture ABI (d3d11_fmt.h and va_surface.h).
+   Only use it with 8-bit D3D11 opaque pictures. */
+struct picture_sys_t {
+    ID3D11VideoDecoderOutputView *decoder;
+    ID3D11Texture2D *texture[4];
+    ID3D11DeviceContext *context;
+    unsigned slice;
+    ID3D11VideoProcessorInputView *processor_input;
+    ID3D11VideoProcessorOutputView *processor_output;
+    ID3D11ShaderResourceView *shader[4];
+    DXGI_FORMAT format;
+};
+struct d3d11_picture_context {
+    picture_context_t base;
+    void *surface;
+    picture_sys_t sys;
+};
+typedef struct {
+    ID3D11DeviceContext *context;
+    ID3D11VideoDevice *device;
+    ID3D11VideoContext *video;
+    ID3D11VideoProcessorEnumerator *enumerator;
+    ID3D11VideoProcessor *processor;
+    ID3D11Texture2D *target, *panel;
+    ID3D11VideoProcessorOutputView *target_view;
+    ID3D11VideoProcessorInputView *panel_view;
+    HANDLE mutex;
+    bool failed;
+} waveform_d3d11_t;
+
 typedef struct {
     visual_t visual;
     image_handler_t *scaler,*panel_converter;
@@ -1671,7 +1688,206 @@ typedef struct {
     video_format_t scaled_format,panel_format;
     unsigned left,panel_left,top_height;
     bool drawn,logged,coded_mouse;
+    waveform_d3d11_t gpu;
 } video_panel_t;
+
+static const GUID waveform_context_mutex={0x472e8835,0x3f8e,0x4f93,{0xa0,0xcb,0x25,0x79,0x77,0x6c,0xed,0x86}};
+static const GUID waveform_video_device={0x10ec4d5b,0x975a,0x4689,{0xb9,0xe4,0xd0,0xaa,0xc3,0x0f,0xe3,0x33}};
+static const GUID waveform_video_context={0x61f21c45,0x3c0e,0x4a74,{0x9c,0xea,0x67,0x10,0x0d,0x9a,0xd5,0xe4}};
+
+static bool supported_d3d11_abi(void)
+{
+    HMODULE library=GetModuleHandleW(L"libvlc.dll");
+    if(!library)return false;
+    typedef const char *(*version_fn)(void);
+    version_fn version=(version_fn)GetProcAddress(library,"libvlc_get_version");
+    const char *value=version?version():NULL;
+    return value && !strncmp(value,"3.0.24 ",7);
+}
+
+static picture_sys_t *d3d11_picture(picture_t *picture)
+{
+    struct d3d11_picture_context *context=(void *)picture->context;
+    return context?&context->sys:picture->p_sys;
+}
+
+static void destroy_gpu_picture(picture_context_t *context)
+{
+    struct d3d11_picture_context *picture=(void *)context;
+    for(unsigned i=0;i<4;i++) {
+        if(picture->sys.shader[i])ID3D11ShaderResourceView_Release(picture->sys.shader[i]);
+        if(picture->sys.texture[i])ID3D11Texture2D_Release(picture->sys.texture[i]);
+    }
+    ID3D11DeviceContext_Release(picture->sys.context);
+    free(picture);
+}
+
+static picture_context_t *make_gpu_picture(const picture_sys_t *);
+static picture_context_t *copy_gpu_picture(picture_context_t *context)
+{
+    struct d3d11_picture_context *picture=(void *)context;
+    return make_gpu_picture(&picture->sys);
+}
+
+static picture_context_t *make_gpu_picture(const picture_sys_t *sys)
+{
+    struct d3d11_picture_context *picture=calloc(1,sizeof(*picture));
+    if(!picture)return NULL;
+    picture->base.destroy=destroy_gpu_picture;
+    picture->base.copy=copy_gpu_picture;
+    picture->sys=*sys;
+    picture->sys.decoder=NULL;
+    picture->sys.processor_input=NULL;
+    picture->sys.processor_output=NULL;
+    ID3D11DeviceContext_AddRef(sys->context);
+    for(unsigned i=0;i<4;i++) {
+        if(sys->texture[i])ID3D11Texture2D_AddRef(sys->texture[i]);
+        if(sys->shader[i])ID3D11ShaderResourceView_AddRef(sys->shader[i]);
+    }
+    return &picture->base;
+}
+
+static void release_gpu(waveform_d3d11_t *gpu)
+{
+    if(gpu->panel_view)ID3D11VideoProcessorInputView_Release(gpu->panel_view);
+    if(gpu->target_view)ID3D11VideoProcessorOutputView_Release(gpu->target_view);
+    if(gpu->panel)ID3D11Texture2D_Release(gpu->panel);
+    if(gpu->target)ID3D11Texture2D_Release(gpu->target);
+    if(gpu->processor)ID3D11VideoProcessor_Release(gpu->processor);
+    if(gpu->enumerator)ID3D11VideoProcessorEnumerator_Release(gpu->enumerator);
+    if(gpu->video)ID3D11VideoContext_Release(gpu->video);
+    if(gpu->device)ID3D11VideoDevice_Release(gpu->device);
+    if(gpu->context)ID3D11DeviceContext_Release(gpu->context);
+    memset(gpu,0,sizeof(*gpu));
+}
+
+static bool init_gpu(filter_t *f,video_panel_t *p,picture_sys_t *source)
+{
+    waveform_d3d11_t *gpu=&p->gpu;
+    if(!source || !source->texture[0] || !source->context)return false;
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(source->texture[0],&desc);
+    const video_format_t *fmt=&f->fmt_out.video;
+    if(desc.Format!=DXGI_FORMAT_NV12 || desc.Width<fmt->i_width || desc.Height<fmt->i_height)return false;
+    gpu->context=source->context;
+    ID3D11DeviceContext_AddRef(gpu->context);
+    UINT bytes=sizeof(gpu->mutex);
+    if(FAILED(ID3D11DeviceContext_GetPrivateData(gpu->context,&waveform_context_mutex,&bytes,&gpu->mutex)) ||
+       !gpu->mutex || gpu->mutex==INVALID_HANDLE_VALUE)return false;
+    ID3D11Device *device=NULL;
+    ID3D11DeviceContext_GetDevice(gpu->context,&device);
+    if(!device)return false;
+    HRESULT hr=ID3D11Device_QueryInterface(device,&waveform_video_device,(void **)&gpu->device);
+    const char *step="device";
+    if(SUCCEEDED(hr)){step="context";hr=ID3D11DeviceContext_QueryInterface(gpu->context,&waveform_video_context,(void **)&gpu->video);}
+    D3D11_VIDEO_PROCESSOR_CONTENT_DESC content={
+        .InputFrameFormat=D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+        .InputFrameRate={fmt->i_frame_rate?fmt->i_frame_rate:60,fmt->i_frame_rate_base?fmt->i_frame_rate_base:1},
+        .InputWidth=desc.Width,.InputHeight=desc.Height,
+        .OutputWidth=desc.Width,.OutputHeight=desc.Height,
+        .OutputFrameRate={fmt->i_frame_rate?fmt->i_frame_rate:60,fmt->i_frame_rate_base?fmt->i_frame_rate_base:1},
+        .Usage=D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
+    };
+    if(SUCCEEDED(hr)){step="enumerator";hr=ID3D11VideoDevice_CreateVideoProcessorEnumerator(gpu->device,&content,&gpu->enumerator);}
+    if(SUCCEEDED(hr)){
+        step="formats";
+        UINT support=0;
+        const UINT both=D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_INPUT|D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_OUTPUT;
+        hr=ID3D11VideoProcessorEnumerator_CheckVideoProcessorFormat(gpu->enumerator,DXGI_FORMAT_NV12,&support);
+        if(SUCCEEDED(hr) && (support&both)!=both)hr=E_NOTIMPL;
+        if(SUCCEEDED(hr))
+            hr=ID3D11VideoProcessorEnumerator_CheckVideoProcessorFormat(gpu->enumerator,DXGI_FORMAT_B8G8R8A8_UNORM,&support);
+        if(SUCCEEDED(hr) && !(support&D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_INPUT))hr=E_NOTIMPL;
+    }
+    D3D11_VIDEO_PROCESSOR_CAPS caps;
+    if(SUCCEEDED(hr)){
+        step="stream capabilities";
+        hr=ID3D11VideoProcessorEnumerator_GetVideoProcessorCaps(gpu->enumerator,&caps);
+        if(SUCCEEDED(hr) && (caps.MaxInputStreams<2 || caps.MaxStreamStates<2))hr=E_NOTIMPL;
+    }
+    if(SUCCEEDED(hr)){step="processor";hr=ID3D11VideoDevice_CreateVideoProcessor(gpu->device,gpu->enumerator,0,&gpu->processor);}
+    desc.MipLevels=desc.ArraySize=1;desc.BindFlags=D3D11_BIND_RENDER_TARGET;
+    desc.Usage=D3D11_USAGE_DEFAULT;desc.CPUAccessFlags=desc.MiscFlags=0;
+    if(SUCCEEDED(hr)){step="target texture";hr=ID3D11Device_CreateTexture2D(device,&desc,NULL,&gpu->target);}
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC output={.ViewDimension=D3D11_VPOV_DIMENSION_TEXTURE2D};
+    if(SUCCEEDED(hr)){step="target view";hr=ID3D11VideoDevice_CreateVideoProcessorOutputView(gpu->device,
+        (ID3D11Resource *)gpu->target,gpu->enumerator,&output,&gpu->target_view);}
+    desc.Width=WIDTH;desc.Height=PANEL_HEIGHT;desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.BindFlags=0;
+    if(SUCCEEDED(hr)){step="panel texture";hr=ID3D11Device_CreateTexture2D(device,&desc,NULL,&gpu->panel);}
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC input={.ViewDimension=D3D11_VPIV_DIMENSION_TEXTURE2D};
+    if(SUCCEEDED(hr)){step="panel view";hr=ID3D11VideoDevice_CreateVideoProcessorInputView(gpu->device,
+        (ID3D11Resource *)gpu->panel,gpu->enumerator,&input,&gpu->panel_view);}
+    ID3D11Device_Release(device);
+    if(FAILED(hr))msg_Warn(f,"waveform D3D11 setup failed at %s: 0x%08lx",step,(unsigned long)hr);
+    return SUCCEEDED(hr);
+}
+
+static bool composite_gpu(filter_t *f,video_panel_t *p,picture_t *source,picture_t *output)
+{
+    waveform_d3d11_t *gpu=&p->gpu;
+    picture_sys_t *in=d3d11_picture(source),*out=d3d11_picture(output);
+    if(!in || !out || !out->texture[0] || !in->texture[0] || in->context!=gpu->context || out->context!=gpu->context)
+        return false;
+    bool redraw=draw(&p->visual) || !p->visual.frames;
+    DWORD wait=WaitForSingleObject(gpu->mutex,INFINITE);
+    if(wait!=WAIT_OBJECT_0 && wait!=WAIT_ABANDONED)return false;
+    if(redraw) {
+        ID3D11DeviceContext_UpdateSubresource(gpu->context,(ID3D11Resource *)gpu->panel,0,NULL,p->visual.pixels,WIDTH*4,0);
+        p->visual.frames++;
+    }
+    D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC input={
+        .ViewDimension=D3D11_VPIV_DIMENSION_TEXTURE2D,.Texture2D.ArraySlice=in->slice,
+    };
+    if(in->decoder) {
+        D3D11_VIDEO_DECODER_OUTPUT_VIEW_DESC decoded;
+        ID3D11VideoDecoderOutputView_GetDesc(in->decoder,&decoded);
+        input.Texture2D.ArraySlice=decoded.Texture2D.ArraySlice;
+    }
+    ID3D11VideoProcessorInputView *video=NULL;
+    HRESULT hr=ID3D11VideoDevice_CreateVideoProcessorInputView(gpu->device,
+        (ID3D11Resource *)in->texture[0],gpu->enumerator,&input,&video);
+    if(SUCCEEDED(hr)) {
+        const video_format_t *fmt=&f->fmt_out.video;
+        LONG x=fmt->i_x_offset,y=fmt->i_y_offset;
+        RECT visible={x,y,x+fmt->i_visible_width,y+fmt->i_visible_height};
+        RECT video_rect={x+p->left,y,x+p->left+p->scaled_format.i_width,y+p->top_height};
+        RECT panel_rect={x+p->panel_left,y+p->top_height,
+            x+p->panel_left+p->panel_format.i_width,y+p->top_height+p->panel_format.i_height};
+        RECT panel_source={0,0,WIDTH,PANEL_HEIGHT};
+        D3D11_VIDEO_COLOR black={.YCbCr={0.0f,0.5f,0.5f,1.0f}};
+        D3D11_VIDEO_PROCESSOR_COLOR_SPACE yuv={0},rgb={0};
+        yuv.YCbCr_Matrix=fmt->space==COLOR_SPACE_BT709 ||
+            (fmt->space==COLOR_SPACE_UNDEF && fmt->i_visible_height>576);
+        yuv.Nominal_Range=fmt->b_color_range_full?
+            D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255:D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
+        rgb.YCbCr_Matrix=yuv.YCbCr_Matrix;
+        ID3D11VideoContext_VideoProcessorSetOutputColorSpace(gpu->video,gpu->processor,&yuv);
+        ID3D11VideoContext_VideoProcessorSetOutputBackgroundColor(gpu->video,gpu->processor,TRUE,&black);
+        ID3D11VideoContext_VideoProcessorSetOutputTargetRect(gpu->video,gpu->processor,TRUE,&visible);
+        ID3D11VideoContext_VideoProcessorSetStreamColorSpace(gpu->video,gpu->processor,0,&yuv);
+        ID3D11VideoContext_VideoProcessorSetStreamColorSpace(gpu->video,gpu->processor,1,&rgb);
+        ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode(gpu->video,gpu->processor,0,FALSE);
+        ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode(gpu->video,gpu->processor,1,FALSE);
+        ID3D11VideoContext_VideoProcessorSetStreamSourceRect(gpu->video,gpu->processor,0,TRUE,&visible);
+        ID3D11VideoContext_VideoProcessorSetStreamDestRect(gpu->video,gpu->processor,0,TRUE,&video_rect);
+        ID3D11VideoContext_VideoProcessorSetStreamSourceRect(gpu->video,gpu->processor,1,TRUE,&panel_source);
+        ID3D11VideoContext_VideoProcessorSetStreamDestRect(gpu->video,gpu->processor,1,TRUE,&panel_rect);
+        D3D11_VIDEO_PROCESSOR_STREAM streams[2]={
+            {.Enable=TRUE,.pInputSurface=video},{.Enable=TRUE,.pInputSurface=gpu->panel_view},
+        };
+        hr=ID3D11VideoContext_VideoProcessorBlt(gpu->video,gpu->processor,gpu->target_view,0,2,streams);
+        if(SUCCEEDED(hr)) {
+            D3D11_BOX box={.right=fmt->i_width,.bottom=fmt->i_height,.back=1};
+            ID3D11DeviceContext_CopySubresourceRegion(gpu->context,(ID3D11Resource *)out->texture[0],
+                out->slice,0,0,0,(ID3D11Resource *)gpu->target,0,&box);
+        }
+        ID3D11VideoProcessorInputView_Release(video);
+    }
+    ReleaseMutex(gpu->mutex);
+    if(FAILED(hr))msg_Warn(f,"waveform D3D11 composition failed: 0x%08lx",(unsigned long)hr);
+    return SUCCEEDED(hr);
+}
 
 static void sized_format(video_format_t *f,unsigned width,unsigned height)
 {
@@ -1723,6 +1939,25 @@ static picture_t *VideoWithWaveform(filter_t *f,picture_t *source)
 {
     video_panel_t *p=(void *)f->p_sys;
     p->drawn=false;
+    if(source->format.i_chroma==VLC_CODEC_D3D11_OPAQUE) {
+        if(!video_active(p->visual.ctx) || p->gpu.failed)return source;
+        picture_t *out=filter_NewPicture(f);
+        if(!out)return source;
+        if(!composite_gpu(f,p,source,out)) {
+            p->gpu.failed=true;picture_Release(out);return source;
+        }
+        if(!out->context)out->context=make_gpu_picture(out->p_sys);
+        if(!out->context){picture_Release(out);return source;}
+        picture_CopyProperties(out,source);
+        picture_Release(source);p->drawn=true;
+        if(!p->logged) {
+            msg_Dbg(f,"waveform video composed: %ux%u + %ux%u (D3D11)",
+                p->scaled_format.i_width,p->scaled_format.i_height,
+                p->panel_format.i_width,p->panel_format.i_height);
+            p->logged=true;
+        }
+        return out;
+    }
     if(!video_active(p->visual.ctx) || !update_video_panel(p))return source;
     picture_t *small=image_Convert(p->scaler,source,&f->fmt_in.video,&p->scaled_format);
     if(!small)return source;
@@ -1798,6 +2033,7 @@ static void video_layout(video_panel_t *p,const video_format_t *fmt)
 static void CloseVideoPanel(vlc_object_t *obj)
 {
     filter_t *f=(filter_t *)obj;video_panel_t *p=(void *)f->p_sys;
+    release_gpu(&p->gpu);
     if(p->panel)picture_Release(p->panel);
     if(p->rgb)picture_Release(p->rgb);
     if(p->panel_converter)image_HandlerDelete(p->panel_converter);
@@ -1810,7 +2046,10 @@ static int OpenVideoPanel(vlc_object_t *obj)
     filter_t *f=(filter_t *)obj;
     const video_format_t *fmt=&f->fmt_in.video;
     switch(fmt->i_chroma) {
-        case VLC_CODEC_I420:case VLC_CODEC_J420:case VLC_CODEC_YV12:case VLC_CODEC_NV12:break;
+        case VLC_CODEC_I420:case VLC_CODEC_J420:case VLC_CODEC_YV12:case VLC_CODEC_NV12:
+        case VLC_CODEC_D3D11_OPAQUE:
+            if(!supported_d3d11_abi())return VLC_EGENERIC;
+            break;
         default:return VLC_EGENERIC;
     }
     unsigned w=fmt->i_visible_width,h=fmt->i_visible_height;
@@ -1832,13 +2071,24 @@ static int OpenVideoPanel(vlc_object_t *obj)
     char *vout=var_InheritString(f,"vout");
     p->coded_mouse=vout && (!strcmp(vout,"direct3d11") || !strcmp(vout,"direct3d9"));
     free(vout);
-    video_format_t rgb;video_format_Init(&rgb,VLC_CODEC_RGB32);
-    sized_format(&rgb,WIDTH,PANEL_HEIGHT);
-    rgb.i_rmask=0x00ff0000;rgb.i_gmask=0x0000ff00;rgb.i_bmask=0x000000ff;
-    rgb.i_sar_num=rgb.i_sar_den=1;
-    p->rgb=picture_NewFromFormat(&rgb);video_format_Clean(&rgb);
-    p->scaler=image_HandlerCreate(f);p->panel_converter=image_HandlerCreate(f);
-    if(!p->rgb || !p->scaler || !p->panel_converter || !create_surfaces(&p->visual)) {
+    bool ready=false;
+    if(fmt->i_chroma==VLC_CODEC_D3D11_OPAQUE) {
+        /* Fail at open so VLC can try its existing conversion chain. */
+        picture_t *sample=filter_NewPicture(f);
+        if(sample) {
+            ready=init_gpu(f,p,d3d11_picture(sample));
+            picture_Release(sample);
+        }
+    } else {
+        video_format_t rgb;video_format_Init(&rgb,VLC_CODEC_RGB32);
+        sized_format(&rgb,WIDTH,PANEL_HEIGHT);
+        rgb.i_rmask=0x00ff0000;rgb.i_gmask=0x0000ff00;rgb.i_bmask=0x000000ff;
+        rgb.i_sar_num=rgb.i_sar_den=1;
+        p->rgb=picture_NewFromFormat(&rgb);video_format_Clean(&rgb);
+        p->scaler=image_HandlerCreate(f);p->panel_converter=image_HandlerCreate(f);
+        ready=p->rgb && p->scaler && p->panel_converter;
+    }
+    if(!ready || !create_surfaces(&p->visual)) {
         CloseVideoPanel(obj);return VLC_EGENERIC;
     }
     f->pf_video_filter=VideoWithWaveform;f->pf_video_mouse=VideoPanelMouse;

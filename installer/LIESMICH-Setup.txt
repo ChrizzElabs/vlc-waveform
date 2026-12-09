@@ -1,7 +1,7 @@
-VLC Waveform 1.1.0 - Windows-Setup
+VLC Waveform 1.1.1 - Windows-Setup
 
 INSTALLATION
-VLC schliessen, VLC-Waveform-Setup-1.1.0-x64.exe doppelt anklicken und
+VLC schliessen, VLC-Waveform-Setup-1.1.1-x64.exe doppelt anklicken und
 dem Assistenten folgen. VLC 3.x (64 Bit) muss bereits installiert sein.
 Der VLC-Ordner wird automatisch vorgeschlagen und kann angepasst werden.
 Keine Administratorrechte, kein Download waehrend der Installation.
@@ -23,10 +23,8 @@ Bei langsamem NAS kann dieses einmalige Einlesen vor Wiedergabestart dauern.
 Groessere Dateien, lokale Dateien und andere Formate bleiben unveraendert.
 
 VIDEO
-Im Windows-Startmenue VLC Waveform > VLC mit Video-Wellenform oeffnen.
-Dieser Start nutzt Softwaredecodierung. Den normalen VLC-Start aendert das
-nicht. Video oeffnen; die Wellenform sitzt unter dem Bild. Falls sie zuletzt
-ausgeschaltet wurde: Audio > Visualisierungen > Wellenform waehlen.
+VLC normal starten, Video oeffnen und Audio > Visualisierungen >
+Wellenform waehlen. Die Wellenform sitzt unter dem Bild im selben Fenster.
 Klick auf Wellenform oder Leiste setzt die Position, auch in Pause.
 Aus stellt das volle Bild wieder her. Verdeckende VLC-Vollbildleiste bei
 Bedarf verschieben. Optionen: Sprache, Zeitfelder und eine FPS-Taste.
@@ -54,5 +52,6 @@ Alle Quellen werden unter %LOCALAPPDATA%\VLCWaveform\source installiert.
 GRENZEN
 Windows 10/11 x64, VLC 3.x x64 (geprueft mit 3.0.24).
 Lokale Dateien bis 24 Stunden. Videomodus geprueft mit MP4/MKV (H.264/AAC,
-SDR, Softwaredecodierung und Direct3D11). Es wird die erste Tonspur analysiert.
-Klappenmarken sind Hinweise. HDR und Streams sind nicht zugesichert.
+SDR, Direct3D11-Ausgabe, D3D11VA oder Softwaredecodierung in VLC 3.0.24).
+Es wird die erste Tonspur analysiert. Klappenmarken sind Hinweise.
+DXVA2, HDR und Streams werden im Videomodus nicht unterstuetzt.

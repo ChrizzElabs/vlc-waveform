@@ -5,7 +5,9 @@
 VLC Waveform displays the waveform of an entire file directly inside VLC, either
 for audio on its own or in a compact panel below the video.
 
-Click anywhere on the waveform to jump to that position. Playback remains paused when seeking from pause.
+Open VLC normally for both audio and video. Choose **Audio → Visualizations →
+Wellenform** to turn on the waveform. Click the waveform to jump to that
+position; playback remains paused if it was paused before the click.
 
 ![VLC Waveform in VLC (version 1.0.4)](docs/screenshot.png)
 
@@ -45,18 +47,17 @@ Download the latest installer from the [GitHub Releases](https://github.com/Chri
 
 The offline installer requires no administrator privileges and installs the plugin for the current user.
 
-For audio, open VLC normally. Select **Audio > Visualizations > Wellenform**
-if the display is off.
+Open an audio or video file in the usual VLC window. Select **Audio >
+Visualizations > Wellenform** (German: **Audio > Visualisierungen > Wellenform**)
+to show it. For video, **Off** restores the full picture and briefly shows how
+to turn the panel back on. If VLC's fullscreen controller covers the panel,
+drag it to a clear spot. Updating removes the separate video shortcut from 1.1.0.
 
-For video, use **VLC Waveform > VLC mit Video-Wellenform** in the Windows Start
-menu. This starts the installed VLC with software decoding and Direct3D11
-for that launch. Open a video and use **Audio > Visualizations > Wellenform**
-to re-enable the panel if needed. **Off** restores the full picture and briefly
-shows how to turn the panel back on. If VLC's fullscreen controller covers
-the panel, drag it to a clear spot.
-
-Video analysis uses the first audio track. HDR and streams are outside the
-verified scope. A regular VLC launch can still use hardware decoding.
+The video panel has been tested with local SDR H.264/AAC MP4 and MKV in
+VLC 3.0.24 x64 using Direct3D11 video output and D3D11VA or software decoding.
+VLC's **Automatic** hardware decoding works when it selects D3D11VA. The
+installer preserves your hardware-decoding setting. The video panel does not
+support DXVA2, HDR or streams. The waveform uses the first audio track.
 
 A separate ZIP package includes instructions for installing without the setup EXE.
 See the [changelog](CHANGELOG.md) for previous versions.
@@ -79,7 +80,7 @@ The distribution includes FFmpeg 9.0.2 audio-decoding components.
 
 This repository contains the plugin, installer and packaging sources plus build documentation (see `plugin/README.md`, `installer/README.md`, `decoder/README.md` and `QUELLEN.txt`).
 
-The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. These archives are included in `VLC-Waveform-Quellen-1.1.0.zip`.
+The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. These archives are included in `VLC-Waveform-Quellen-1.1.1.zip`.
 
 ## Licensing
 

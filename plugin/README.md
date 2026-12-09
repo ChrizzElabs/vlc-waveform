@@ -76,10 +76,10 @@ trennt laufende Zeit und Gesamtdauer. Die gewählte Kombination bleibt gespeiche
 
 ## Videomodus
 
-Nach Installation per Setup im Windows-Startmenü unter **VLC Waveform →
-VLC mit Video-Wellenform** starten. Der Eintrag verwendet den installierten
-VLC mit Softwaredecodierung und Direct3D11 nur für diese Instanz.
-Zum manuellen Einschalten **Audio → Visualisierungen → Wellenform** wählen.
+VLC wie gewohnt starten und das Video öffnen. **Audio → Visualisierungen →
+Wellenform** schaltet die Ansicht im selben Fenster ein. Bei Audio wird
+dieselbe Menüfunktion verwendet. Das Setup ändert die Einstellung für
+Hardwaredecodierung nicht.
 
 ### Getrennter Entwicklungsstart
 
@@ -101,10 +101,11 @@ Sekunden lang auf dunklem Hintergrund im Bild:
 **Audio → Visualisierungen → Wellenform**.
 Der normale VLC-Start aktiviert den Videomodus nicht automatisch.
 
-Die Analyse verwendet die erste Audiospur einer Datei. Geprüft sind MP4 und
-MKV mit H.264/AAC, SDR und Softwaredecodierung. Hardwaredecodierung lässt das
-Video unverändert; hochauflösende Videos können im Softwaremodus stärker auf
-die CPU gehen. Streams und weitere Videoformate sind nicht zugesichert.
+Die Analyse verwendet die erste Audiospur. Geprüft sind lokale SDR-MP4/MKV
+mit H.264/AAC und Direct3D11-Ausgabe in VLC 3.0.24 x64, mit D3D11VA oder
+Softwaredecodierung. Für Video-Wellenform VLCs Hardwaredecodierung auf
+**Automatisch** lassen, soweit VLC damit D3D11VA wählt, oder D3D11VA auswählen.
+Der ältere DXVA2-Pfad, HDR und Streams sind für die Video-Wellenform nicht unterstützt.
 
 ## Referenzstand 1.0.4 (10.11.2026)
 

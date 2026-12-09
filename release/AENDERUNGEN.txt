@@ -1,3 +1,10 @@
+VLC Waveform 1.1.1 - Ein VLC-Start fuer Audio und Video
+- In VLC normal oeffnen und Audio > Visualisierungen > Wellenform waehlen.
+- Video-Wellenform mit D3D11VA in VLC 3.0.24 x64; Softwaredecodierung
+  bleibt als vorhandener Wiedergabepfad nutzbar.
+- Setup entfernt beim Update die bisherige Verknuepfung fuer den Videomodus
+  und behaelt die vorhandene Einstellung fuer Hardwaredecodierung bei.
+
 VLC Waveform 1.1.0 - Wellenform unter dem Video
 - Kompakte, klickbare Wellenform unter dem Bild im selben VLC-Fenster.
   Windows-Startmenue: VLC Waveform > VLC mit Video-Wellenform.

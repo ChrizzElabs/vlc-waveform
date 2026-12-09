@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 - 2026-12-09
+
+- Start VLC as usual for both audio and video. Select **Audio > Visualizations >
+  Wellenform** to show the panel.
+- Compose the video and waveform directly with Direct3D11 when VLC 3.0.24
+  uses D3D11VA, retaining hardware decoding.
+- On update, remove the old video shortcut and preserve the existing hardware
+  decoding preference.
+
 ## 1.1.0 - 2026-12-09
 
 - Optional compact waveform below the video in the same VLC window, with

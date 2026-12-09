@@ -1,10 +1,10 @@
-VLC Waveform 1.1.0 - natives Plugin fuer VLC 3, Windows 64 Bit
+VLC Waveform 1.1.1 - natives Plugin fuer VLC 3, Windows 64 Bit
 
 INSTALLATION
 1. VLC schliessen.
 2. ZIP vollstaendig entpacken, dann Installieren.cmd doppelt anklicken
    (keine Administratorrechte erforderlich).
-3. VLC normal starten und eine Audiodatei oeffnen.
+3. VLC normal starten und eine Audio- oder Videodatei oeffnen.
 
 BEDIENUNG
 Die Wellenform erscheint in VLCs eigenem Anzeigefeld.
@@ -30,11 +30,8 @@ Bei Pause bleibt der Ton pausiert; ein Ausgabewechsel kann bis zum Fortsetzen
 warten. Klick setzt die Position, Leertaste spielt/pausiert. Kein Zoom/Ziehen.
 
 VIDEO-WELLENFORM
-Beim Windows-Setup steht im Startmenue unter VLC Waveform der Eintrag
-VLC mit Video-Wellenform bereit. Bei der ZIP-Installation VLC stattdessen mit
---no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto starten.
-Diese Startoptionen gelten nur fuer diese Instanz. Unter Audio >
-Visualisierungen > Wellenform laesst sich die Ansicht erneut einschalten.
+VLC normal starten, Video oeffnen und Audio > Visualisierungen >
+Wellenform waehlen.
 Die Wellenform ist unter dem Bild im selben Fenster; Aus gibt das Bild frei.
 Die schwebende Vollbildleiste von VLC kann beim Ueberdecken verschoben werden.
 
@@ -69,6 +66,8 @@ einschliesslich der Quell-/Lizenzdateien verwenden, nicht einzelne Binaerdateien
 
 GRENZEN
 VLC 3.x x64 fuer Windows. Videomodus geprueft mit lokalen MP4/MKV
-(H.264/AAC, SDR, Softwaredecodierung und Direct3D11). Es wird die erste
+(H.264/AAC, SDR, Direct3D11-Ausgabe, D3D11VA oder Softwaredecodierung
+in VLC 3.0.24). Es wird die erste
 Tonspur analysiert. Klappenmarken sind Hinweise, keine vollstaendige Erkennung.
-Lokale Dateien bis 24 Stunden; HDR und Streams sind nicht zugesichert.
+Lokale Dateien bis 24 Stunden. DXVA2, HDR und Streams werden im
+Videomodus nicht unterstuetzt.
