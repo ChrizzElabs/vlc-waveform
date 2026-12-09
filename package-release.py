@@ -14,7 +14,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE = ROOT / 'native'
 THIRD = ROOT / 'third_party'
-TOOLS = Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode/vlc-native-tools'
+TOOLS = Path(os.environ.get('VLC_WAVEFORM_TOOLS',
+                            Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode/vlc-native-tools'))
 
 def digest(path):
     with path.open('rb') as f:

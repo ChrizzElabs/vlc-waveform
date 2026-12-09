@@ -59,13 +59,32 @@ int poll(struct pollfd *, unsigned, int);
 #include <vlc_filter.h>
 #include <vlc_aout.h>
 #include <vlc_vout.h>
+#include <vlc_vout_osd.h>
 #include <vlc_url.h>
 #include <vlc_stream.h>
 #include <vlc_subpicture.h>
+#include <vlc_text_style.h>
 #include <vlc_mouse.h>
+#include <vlc_image.h>
 
 #define WIDTH 800
 #define HEIGHT 450
+#define PANEL_HEIGHT 150
+#define PANEL_TOP 15
+#define PANEL_BOTTOM 66
+#define PANEL_RAIL 75
+#define PANEL_RAIL_PAD 7
+#define PANEL_TOOL_Y 85
+#define PANEL_OPT_Y 116
+#define PANEL_TIME_CELL 9
+#define PANEL_TIME_GAP 12
+#define PANEL_TIME_RIGHT (WIDTH-10)
+#define PANEL_OFF_W 55
+#define PANEL_TOOL_X (LEFT+PANEL_OFF_W+14)
+#define PANEL_TOOL_STEP 72
+#define PANEL_TOOL_W 68
+#define PANEL_LANG_X (PANEL_TOOL_X+5*PANEL_TOOL_STEP+PANEL_TOOL_W+14)
+#define PANEL_LANG_W 52
 #define LEFT 20
 #define RIGHT (WIDTH-28)
 #define MAX_BUCKETS 8640000u /* bounded to 24 hours at 10 ms */
@@ -76,7 +95,10 @@ int poll(struct pollfd *, unsigned, int);
 #define TOOL_X LEFT
 #define OPTIONS_Y 69
 #define TIME_CELL 11
-#define TIME_FIELD_CELLS 16
+#define TIME_FIELD_CELLS 20
+#define TIME_FRAME_UNIT 12
+#define TIME_MS_START 14
+#define TIME_MS_UNIT 17
 #define TIME_GAP 24
 #define TIME_TOTAL_X (RIGHT-TIME_FIELD_CELLS*TIME_CELL)
 #define TIME_CURRENT_X (TIME_TOTAL_X-TIME_GAP-TIME_FIELD_CELLS*TIME_CELL)
@@ -92,7 +114,7 @@ int poll(struct pollfd *, unsigned, int);
 #define DEFAULT_FPS 3u /* 25 fps; indexes in existing settings are one-based */
 #define CLAMP(v,a,b) ((v)<(a)?(a):((v)>(b)?(b):(v)))
 typedef struct { int16_t lo, hi; } peak_t;
-enum { OPT_HH, OPT_MM, OPT_SS, OPT_MS, OPT_FF, OPT_FPS_DOWN, OPT_FPS_UP, OPT_LANGUAGE, OPT_COUNT };
+enum { OPT_HH, OPT_MM, OPT_SS, OPT_MS, OPT_FF, OPT_FPS, OPT_LANGUAGE, OPT_COUNT };
 enum { TIME_HH=1<<OPT_HH, TIME_MM=1<<OPT_MM, TIME_SS=1<<OPT_SS, TIME_MS=1<<OPT_MS, TIME_FF=1<<OPT_FF,
        TIME_BASE=TIME_MM|TIME_SS, TIME_ALL=TIME_BASE|TIME_HH|TIME_MS|TIME_FF };
 /* Historical time_preset IDs and their equivalent bitsets. */
@@ -132,6 +154,7 @@ typedef struct {
     unsigned time_format, fps_index, language;
     ULONGLONG settings_retry;
     bool enabled, settings_dirty, pending_disable;
+    bool video_request, video_selected, video_active, video_software;
     audio_output_t *menu_aout;
     DWORD menu_restore_thread;
     LONG references;
@@ -163,6 +186,7 @@ typedef struct {
     unsigned drawn_color;
     bool palette_open, drawn_palette, drawn_show_claps;
     bool drawn_analyzing, drawn_enabled;
+    bool video_panel;
     ULONGLONG rebuilt_at;
     unsigned frames, rebuilds;
     int spu_channel;
@@ -174,6 +198,7 @@ static const wchar_t *const view_labels[2][TOOL_COUNT]={
     {L"Kontur",L"Puls",L"Raster",L"Farbe",L"Klappe",L"Optionen",L"Aus"},
     {L"Contour",L"Pulse",L"Grid",L"Color",L"Slate",L"Options",L"Off"}
 };
+static const wchar_t *const time_option_labels[]={L"HH",L"MM",L"SS",L"ms",L"FF"};
 static const COLORREF palette[COLOR_COUNT]={
     RGB(76,216,196),RGB(133,174,253),RGB(246,87,110),RGB(239,242,247),
     RGB(245,199,83),RGB(177,226,104),RGB(197,151,255),RGB(255,146,207)
@@ -182,6 +207,7 @@ static const unsigned default_colors[VIEW_COUNT]={COLOR_MINT,COLOR_BLUE,COLOR_RE
 static const char *const color_keys[VIEW_COUNT]={"color_contour","color_pulse","color_grid"};
 #define MOUSE_FILTER "waveformmouse"
 #define MOUSE_OWNER "waveform-mouse-owner"
+#define VIDEO_FILTER "waveformvideo"
 
 static void release_canvas(canvas_t *canvas)
 {
@@ -225,10 +251,12 @@ static void CloseVisual(vlc_object_t *);
 static int OpenNetCache(vlc_object_t *);
 static void CloseNetCache(vlc_object_t *);
 static int OpenMouseFilter(vlc_object_t *);
+static int OpenVideoPanel(vlc_object_t *);
+static void CloseVideoPanel(vlc_object_t *);
 
 vlc_module_begin()
     set_shortname(N_("Waveform"))
-    set_description(N_("VLC Waveform - native waveform with five views"))
+    set_description(N_("VLC Waveform - clickable waveform for audio and video"))
     set_category(CAT_INTERFACE)
     set_subcategory(SUBCAT_INTERFACE_CONTROL)
     set_capability("interface", 0)
@@ -237,6 +265,10 @@ vlc_module_begin()
                  N_("Path to the bundled FFmpeg audio decoder"), true)
     add_loadfile("waveform-settings", "", N_("Waveform preferences"),
                  N_("Optional path for the plugin-owned preferences file"), true)
+    add_directory("waveform-cache", "", N_("Waveform cache"),
+                  N_("Optional cache directory for a separate VLC profile"), true)
+    add_bool("waveform-video-auto", false, N_("Show waveform below video on startup"),
+             N_("Enable the video layout at startup when software decoding is in use"), true)
     set_callbacks(OpenInterface, CloseInterface)
     add_submodule()
     set_shortname(N_("Waveform"))
@@ -258,6 +290,11 @@ vlc_module_begin()
     set_capability("video filter", 0)
     add_shortcut(MOUSE_FILTER)
     set_callbacks(OpenMouseFilter, NULL)
+    add_submodule()
+    set_description(N_("Waveform below the video"))
+    set_capability("video filter", 0)
+    add_shortcut(VIDEO_FILTER)
+    set_callbacks(OpenVideoPanel, CloseVideoPanel)
 vlc_module_end()
 
 typedef struct {
@@ -460,6 +497,8 @@ static int AudioVisualChanged(vlc_object_t *obj,const char *name,vlc_value_t old
     bool reset=translate && c->menu_restore_thread!=GetCurrentThreadId();
     if(c->enabled!=enabled || (reset && c->view_mode!=VIEW_CONTOUR)) c->settings_dirty=true;
     c->enabled=enabled;if(reset)c->view_mode=VIEW_CONTOUR;
+    if(reset)c->video_request=true;
+    if(!enabled)c->video_request=c->video_selected=c->video_active=false;
     if(enabled)c->pending_disable=false;
     LeaveCriticalSection(&c->lock);
     if(translate) {
@@ -573,6 +612,7 @@ static void build_claps(context_t *c)
     EnterCriticalSection(&c->lock);
     free(c->claps);c->claps=list;c->clap_count=found;c->claps_ready=true;
     LeaveCriticalSection(&c->lock);
+    if(c->intf)msg_Dbg(c->intf,"waveform clap candidates: %u",found);
 }
 static bool load_cache(context_t *c, const wchar_t *path)
 {
@@ -741,7 +781,7 @@ static void cancel_analysis(context_t *c)
     }
     ResetEvent(c->analysis_stop);
 }
-static void set_track(context_t *c, input_thread_t *input, const char *uri)
+static void set_track(context_t *c, input_thread_t *input, const char *uri, bool analyze)
 {
     /* Never replace shared path/peaks before the old worker has finished. */
     cancel_analysis(c);
@@ -759,32 +799,142 @@ static void set_track(context_t *c, input_thread_t *input, const char *uri)
     if(input && !path) c->error=ERR_STREAM;
     LeaveCriticalSection(&c->lock);
     free(name); free(path);
-    EnterCriticalSection(&c->lock);bool enabled=c->enabled;LeaveCriticalSection(&c->lock);
-    if(input && enabled && c->local && var_CountChoices(input,"video-es")<=1) {
+    if(input && analyze && c->local) {
         EnterCriticalSection(&c->lock);c->analyzing=true;LeaveCriticalSection(&c->lock);
         c->analyzer=CreateThread(NULL,0,Analyze,c,0,NULL);
         if(!c->analyzer) { EnterCriticalSection(&c->lock); c->analyzing=false; c->error=ERR_WORKER; LeaveCriticalSection(&c->lock); }
     }
 }
+static bool append_video_filter(vout_thread_t *vout)
+{
+    char *prior=var_GetString(vout,"video-filter");
+    /* This module takes no chain options. Preserve all unrelated entries. */
+    const char *entry=prior;
+    while(entry && (entry=strstr(entry,VIDEO_FILTER))) {
+        if((entry==prior || entry[-1]==':') && (!entry[sizeof(VIDEO_FILTER)-1] ||
+           entry[sizeof(VIDEO_FILTER)-1]==':' || entry[sizeof(VIDEO_FILTER)-1]=='{')) {
+            free(prior);return false;
+        }
+        entry+=sizeof(VIDEO_FILTER)-1;
+    }
+    size_t n=prior?strlen(prior):0;
+    char *chain=malloc(n+1+sizeof(VIDEO_FILTER));
+    if(!chain){free(prior);return false;}
+    if(n)memcpy(chain,prior,n);
+    if(n && chain[n-1]!=':')chain[n++]=':';
+    memcpy(chain+n,VIDEO_FILTER,sizeof(VIDEO_FILTER));
+    bool ok=var_SetString(vout,"video-filter",chain)==VLC_SUCCESS;
+    free(chain);free(prior);return ok;
+}
+static void detach_video_filter(vout_thread_t *vout,bool appended)
+{
+    if(appended) {
+        char *chain=var_GetString(vout,"video-filter");
+        size_t n=chain?strlen(chain):0;
+        size_t name=sizeof(VIDEO_FILTER)-1;
+        if(n>=name && !strcmp(chain+n-name,VIDEO_FILTER) &&
+           (n==name || chain[n-name-1]==':')) {
+            chain[n==name?0:n-name-1]='\0';
+            var_SetString(vout,"video-filter",chain);
+        }
+        free(chain);
+    }
+    if(vout)vlc_object_release(vout);
+}
+static subpicture_t *video_off_notice(bool german)
+{
+    const char *label=german?
+        "Wellenform ist aus\n"
+        "Wieder einschalten:\nAudio \xe2\x86\x92 Visualisierungen \xe2\x86\x92 Wellenform":
+        "Waveform is off\n"
+        "Turn it back on:\nAudio \xe2\x86\x92 Visualizations \xe2\x86\x92 Wellenform";
+    subpicture_t *notice=subpicture_New(NULL);
+    if(!notice)return NULL;
+    video_format_t fmt;video_format_Init(&fmt,VLC_CODEC_TEXT);
+    fmt.i_sar_num=fmt.i_sar_den=1;
+    subpicture_region_t *region=notice->p_region=subpicture_region_New(&fmt);
+    video_format_Clean(&fmt);
+    if(region)region->p_text=text_segment_New(label);
+    text_style_t *style=NULL;
+    if(region && region->p_text)style=region->p_text->style=text_style_Create(STYLE_NO_DEFAULTS);
+    if(!style){subpicture_Delete(notice);return NULL;}
+    style->i_features=STYLE_HAS_FLAGS|STYLE_HAS_BACKGROUND_COLOR|STYLE_HAS_BACKGROUND_ALPHA|
+                      STYLE_HAS_FONT_COLOR|STYLE_HAS_FONT_ALPHA;
+    style->i_style_flags=STYLE_BOLD|STYLE_BACKGROUND;
+    style->i_background_color=0x20242A;
+    style->i_background_alpha=STYLE_ALPHA_OPAQUE;
+    style->i_font_color=0xF5F7FA;
+    style->i_font_alpha=STYLE_ALPHA_OPAQUE;
+    style->f_font_relsize=4.5f;
+    region->i_align=region->i_text_align=0;
+    notice->i_original_picture_width=WIDTH;
+    notice->i_original_picture_height=HEIGHT;
+    notice->i_channel=VOUT_SPU_CHANNEL_OSD;
+    notice->i_start=mdate();
+    notice->i_stop=notice->i_start+9000000;
+    notice->b_absolute=false;
+    notice->b_ephemer=true;
+    return notice;
+}
 static DWORD WINAPI Control(void *data)
 {
     context_t *c=data;
-    bool was_enabled=c->enabled;
+    bool was_analyzing_track=false;
+    vout_thread_t *video_vout=NULL;
+    bool appended=false;
     while(WaitForSingleObject(c->stop,50)==WAIT_TIMEOUT) {
         reconcile_menu(c);
         EnterCriticalSection(&c->lock);
-        bool enabled=c->enabled,disable=c->pending_disable;c->pending_disable=false;
+        bool disable=c->pending_disable;c->pending_disable=false;
         LeaveCriticalSection(&c->lock);
         if(disable && c->menu_aout) var_SetString(c->menu_aout,"visual","");
-        if(!enabled && was_enabled) cancel_analysis(c);
         input_thread_t *input=playlist_CurrentInput(pl_Get(c->intf));
         char *uri=input?input_item_GetURI(input_GetItem(input)):NULL;
+        bool video=input && var_CountChoices(input,"video-es")>1;
         EnterCriticalSection(&c->lock);
         bool changed=input!=c->input || (!!uri!=!!c->uri) || (uri && c->uri && strcmp(uri,c->uri));
+        bool warn_video=false;
+        if(c->video_request && input) {
+            c->video_selected=video && c->video_software;
+            warn_video=video && !c->video_software;
+            c->video_request=false;
+        }
+        bool german=c->language==LANG_DE;
+        bool video_active=c->enabled && video && c->video_selected;
+        bool analyze=c->enabled && (!video || video_active);
+        c->video_active=video_active;
         LeaveCriticalSection(&c->lock);
-        if(changed || (enabled && !was_enabled)) set_track(c,input,uri);
-        was_enabled=enabled;
+        if(changed || (analyze && !was_analyzing_track))set_track(c,input,uri,analyze);
+        else if(!analyze && was_analyzing_track)cancel_analysis(c);
+        was_analyzing_track=analyze;
         free(uri);
+        bool show_off_hint=disable && video && video_vout;
+        if(warn_video) {
+            msg_Warn(c->intf,"Waveform video requires software decoding (--avcodec-hw=none)");
+            vout_thread_t *display=input_GetVout(input);
+            if(display) {
+                vout_OSDMessage(display,VOUT_SPU_CHANNEL_OSD,"%s",german?
+                    "Wellenform unter Video: Im Startmenue VLC mit Video-Wellenform oeffnen.":
+                    "Waveform below video: Open VLC mit Video-Wellenform from the Start menu.");
+                vlc_object_release(display);
+            }
+        }
+        vout_thread_t *vout=video_active?input_GetVout(input):NULL;
+        if(vout!=video_vout) {
+            detach_video_filter(video_vout,appended);
+            video_vout=vout;
+            appended=vout && append_video_filter(vout);
+        } else if(vout)vlc_object_release(vout);
+        if(show_off_hint) {
+            vout_thread_t *display=input_GetVout(input);
+            if(display) {
+                if(var_InheritBool(display,"osd")) {
+                    subpicture_t *notice=video_off_notice(german);
+                    if(notice)vout_PutSubpicture(display,notice);
+                }
+                vlc_object_release(display);
+            }
+        }
         if(input) {
             int state=var_GetInteger(input,"state");
             int64_t length=var_GetInteger(input,"length"),time=var_GetInteger(input,"time");
@@ -799,6 +949,7 @@ static DWORD WINAPI Control(void *data)
         }
         save_settings(c);
     }
+    detach_video_filter(video_vout,appended);
     detach_menu(c);
     cancel_analysis(c);
     save_settings(c);
@@ -837,7 +988,15 @@ static int OpenInterface(vlc_object_t *obj)
     if(settings && settings[0])wide(settings,c->settings_path,32768);
     free(settings);
     load_settings(c);
-    wcscat(c->cache_dir,L"\\cache");CreateDirectoryW(c->cache_dir,NULL);
+    char *hw=var_InheritString(obj,"avcodec-hw");
+    c->video_software=hw && !strcmp(hw,"none");
+    free(hw);
+    c->video_selected=c->video_software && var_InheritBool(obj,"waveform-video-auto");
+    if(c->video_selected)c->enabled=true;
+    char *cache=var_InheritString(obj,"waveform-cache");
+    if(cache && cache[0])wide(cache,c->cache_dir,32768);
+    else wcscat(c->cache_dir,L"\\cache");
+    free(cache);CreateDirectoryW(c->cache_dir,NULL);
     ((intf_thread_t *)obj)->p_sys=(void *)c;global=c;
     c->control=CreateThread(NULL,0,Control,c,0,NULL);
     if(!c->control) { global=NULL;release_context(c);ReleaseSRWLockExclusive(&global_lock);return VLC_EGENERIC; }
@@ -858,41 +1017,88 @@ static double mouse_position(context_t *c, int x)
     (void)c;
     return CLAMP((double)(x-LEFT)/(RIGHT-LEFT),0,0.999999);
 }
-static void view_bounds(int mode,int *top,int *bottom)
+static int visual_height(const visual_t *v) { return v->video_panel?PANEL_HEIGHT:HEIGHT; }
+static int toolbar_y(const visual_t *v) { return v->video_panel?PANEL_TOOL_Y:27; }
+static int options_y(const visual_t *v) { return v->video_panel?PANEL_OPT_Y:OPTIONS_Y; }
+static int button_height(const visual_t *v) { return v->video_panel?24:26; }
+static int toolbar_width(const visual_t *v,int slot)
 {
-    *top=mode==VIEW_PULSE?212:122;*bottom=HEIGHT-64;
+    return v->video_panel?(slot==TOOL_OFF?PANEL_OFF_W:PANEL_TOOL_W):TOOL_BUTTON_W;
 }
-static int button_at(int x,int y,int row,int count)
+static int toolbar_x(const visual_t *v,int slot)
 {
-    x-=TOOL_X;
-    return x>=0 && y>=row && y<row+26 && x/TOOL_STEP<count && x%TOOL_STEP<TOOL_BUTTON_W?x/TOOL_STEP:-1;
+    if(!v->video_panel)return TOOL_X+slot*TOOL_STEP;
+    return slot==TOOL_OFF?LEFT:PANEL_TOOL_X+slot*PANEL_TOOL_STEP;
 }
-static int option_at(int x,int y)
+static int swatch_row_x(const visual_t *v) { return v->video_panel?TOOL_X:SWATCH_X; }
+static int option_width(const visual_t *v,int slot)
 {
-    x-=TOOL_X;
-    return x>=0 && y>=OPTIONS_Y && y<OPTIONS_Y+26 && x/OPT_STEP<OPT_COUNT && x%OPT_STEP<OPT_WIDTH?x/OPT_STEP:-1;
+    static const int compact_widths[]={38,38,38,38,38,115,PANEL_LANG_W};
+    return v->video_panel?compact_widths[slot]:OPT_WIDTH;
 }
-static int swatch_at(int x,int y)
+static int option_x(const visual_t *v,int slot)
 {
-    x-=SWATCH_X;
-    return x>=0 && x<SWATCH_STEP*COLOR_COUNT && y>=OPTIONS_Y && y<OPTIONS_Y+26?x/SWATCH_STEP:-1;
+    if(!v->video_panel)return TOOL_X+slot*OPT_STEP;
+    if(slot==OPT_LANGUAGE)return PANEL_LANG_X;
+    int x=TOOL_X;
+    for(int i=0;i<slot;i++)x+=option_width(v,i)+4;
+    return x;
 }
-static bool seek_area(context_t *c,int x,int y)
+static int option_y(const visual_t *v,int slot)
 {
-    int top,bottom;view_bounds(c->view_mode,&top,&bottom);
-    return x>=LEFT && x<=RIGHT && y>=top-(c->show_claps?11:4) && y<=bottom+3;
+    return v->video_panel && slot==OPT_LANGUAGE?toolbar_y(v):options_y(v);
+}
+static void view_bounds(const visual_t *v,int mode,int *top,int *bottom)
+{
+    *top=v->video_panel?PANEL_TOP:mode==VIEW_PULSE?212:122;
+    *bottom=v->video_panel?PANEL_BOTTOM:HEIGHT-64;
+}
+static int button_at(const visual_t *v,int x,int y)
+{
+    y-=toolbar_y(v);
+    if(y>=0 && y<button_height(v)) {
+        for(int i=0;i<TOOL_COUNT;i++) {
+            int left=toolbar_x(v,i);
+            if(x>=left && x<left+toolbar_width(v,i))return i;
+        }
+    }
+    return -1;
+}
+static int option_at(const visual_t *v,int x,int y)
+{
+    for(int i=0;i<OPT_COUNT;i++) {
+        int left=option_x(v,i),top=option_y(v,i);
+        if(y>=top && y<top+button_height(v) && x>=left && x<left+option_width(v,i))return i;
+    }
+    return -1;
+}
+static int swatch_at(const visual_t *v,int x,int y)
+{
+    x-=swatch_row_x(v);
+    y-=options_y(v);
+    return x>=0 && x<SWATCH_STEP*COLOR_COUNT && y>=0 && y<button_height(v)?x/SWATCH_STEP:-1;
+}
+static bool seek_area(const visual_t *v,int x,int y)
+{
+    context_t *c=v->ctx;
+    int top,bottom;view_bounds(v,c->view_mode,&top,&bottom);
+    int end=v->video_panel?PANEL_RAIL+PANEL_RAIL_PAD:bottom+3;
+    return x>=LEFT && x<=RIGHT && y>=top-(c->show_claps?11:4) && y<=end;
 }
 /* Shared by regular VLC button events and Windows/Qt double-click messages. */
 static void plugin_click(visual_t *v,int x,int y)
 {
     context_t *c=v->ctx;
     if(!c->enabled)return;
-    int button=button_at(x,y,27,TOOL_COUNT);
+    int button=button_at(v,x,y);
     if(button>=0) {
         if(button==TOOL_OPTIONS) { v->options=!v->options;v->palette_open=false; }
         else if(button==TOOL_COLOR) { v->palette_open=!v->palette_open;v->options=false; }
         else {
-            if(button==TOOL_OFF) { c->enabled=false;c->pending_disable=true;v->palette_open=false; }
+            if(button==TOOL_OFF) {
+                c->enabled=false;c->pending_disable=true;v->palette_open=false;
+                c->video_request=c->video_selected=c->video_active=false;
+            }
             else if(button==TOOL_CLAP)c->show_claps=!c->show_claps;
             else c->view_mode=button;
             c->settings_dirty=true;
@@ -900,11 +1106,11 @@ static void plugin_click(visual_t *v,int x,int y)
         return;
     }
     if(v->palette_open) {
-        int color=swatch_at(x,y);
+        int color=swatch_at(v,x,y);
         v->palette_open=false;
         if(color>=0) { c->colors[c->view_mode]=(unsigned)color;c->settings_dirty=true;return; }
     }
-    button=v->options?option_at(x,y):-1;
+    button=v->options?option_at(v,x,y):-1;
     if(button>=0) {
         unsigned fps=effective_fps(c->fps_index);
         if(button<=OPT_FF) {
@@ -912,12 +1118,11 @@ static void plugin_click(visual_t *v,int x,int y)
             if(!fields)return;
             c->time_format=fields;
         }
-        else if(button==OPT_FPS_DOWN)c->fps_index=fps<=1?FPS_COUNT:fps-1;
-        else if(button==OPT_FPS_UP)c->fps_index=fps%FPS_COUNT+1;
+        else if(button==OPT_FPS)c->fps_index=fps%FPS_COUNT+1;
         else if(button==OPT_LANGUAGE)c->language=c->language==LANG_DE?LANG_EN:LANG_DE;
         else return;
         c->settings_dirty=true;
-    } else if(seek_area(c,x,y) && c->input && c->seekable && c->length>0) {
+    } else if(seek_area(v,x,y) && c->input && c->seekable && c->length>0) {
         c->seek=(float)mouse_position(c,x);c->seek_generation=c->generation;c->pending_seek=true;
     }
 }
@@ -939,8 +1144,8 @@ static void filter_mouse(visual_t *v,vlc_mouse_t *out,const vlc_mouse_t *old,con
     EnterCriticalSection(&c->lock);
     int x=in->i_x,y=in->i_y;
     /* Reserve the swatch row even just after a pick closes it. */
-    if(button_at(x,y,27,TOOL_COUNT)>=0 || swatch_at(x,y)>=0 ||
-       (v->options && option_at(x,y)>=0) || seek_area(c,x,y)) {
+    if(button_at(v,x,y)>=0 || swatch_at(v,x,y)>=0 ||
+       (v->options && option_at(v,x,y)>=0) || seek_area(v,x,y)) {
         out->b_double_click=false;
         /* Qt may deliver the second click only as a double-click, without a
            left-button transition. Emulated double-clicks already carry one. */
@@ -1004,46 +1209,117 @@ static void stamp(int64_t us,unsigned fields,unsigned fps,wchar_t out[TIME_FIELD
         unsigned frame=(unsigned)((us%1000000)*rate/1000000000);
         int width=rate>100000?3:2;
         _snwprintf(digits,9,L"%0*u",width,frame);
-        out[8]=L':';memcpy(out+9,digits,width*sizeof(*out));
+        memcpy(out+TIME_FRAME_UNIT-width,digits,width*sizeof(*out));
+        out[TIME_FRAME_UNIT]=L'f';
     }
     if(fields&TIME_MS) {
         _snwprintf(digits,9,L"%03u",ms%1000);
-        out[12]=L'.';memcpy(out+13,digits,3*sizeof(*out));
+        memcpy(out+TIME_MS_START,digits,3*sizeof(*out));
+        out[TIME_MS_UNIT]=L'm';out[TIME_MS_UNIT+1]=L's';
     }
 }
-/* Every combination uses the same cells: HH:MM:SS:fff.mmm. */
-static void draw_time_field(HDC dc,int left,const wchar_t *str,COLORREF color)
+static int draw_time_divider(HDC dc,int x,int y,int cell)
 {
-    int n=(int)wcslen(str),advance[TIME_FIELD_CELLS];
-    if(n>TIME_FIELD_CELLS)return;
-    for(int i=0;i<n;i++)advance[i]=TIME_CELL;
-    SetTextColor(dc,color);
-    ExtTextOutW(dc,left,HEIGHT-36,0,NULL,str,n,advance);
+    int pad=cell/3;
+    line(dc,x+pad,y+cell/2,x+pad,y+2*cell,RGB(160,170,184),2);
+    return x+2*pad+2;
 }
-static void draw_times(HDC dc,int64_t at,int64_t length,unsigned format,unsigned fps,bool paused)
+/* Colons separate clock fields; bars separate the subsecond groups. */
+static void draw_time_field(HDC dc,int y,int left,int cell,const wchar_t *str,COLORREF color)
+{
+    int n=8,advance[8];
+    while(n>0 && str[n-1]==L' ')n--;
+    for(int i=0;i<n;i++)advance[i]=cell;
+    for(int i=1;i<n;i++) {
+        if(str[i]!=L':')continue;
+        SIZE digit={0},colon={0};
+        GetTextExtentPoint32W(dc,str+i-1,1,&digit);
+        GetTextExtentPoint32W(dc,str+i,1,&colon);
+        int inset=CLAMP((digit.cx-colon.cx)/2,0,cell-1);
+        advance[i-1]+=inset;
+        advance[i]-=inset;
+    }
+    SetTextColor(dc,color);
+    if(n>0)ExtTextOutW(dc,left,y,0,NULL,str,n,advance);
+    bool frames=str[TIME_FRAME_UNIT]==L'f',millis=str[TIME_MS_UNIT]==L'm';
+    if(!frames && !millis)return;
+
+    int x=left;
+    if(n>0) {
+        SIZE extent={0};
+        GetTextExtentPoint32W(dc,str+n-1,1,&extent);
+        x=draw_time_divider(dc,left+(n-1)*cell+extent.cx,y,cell);
+    }
+    if(frames) {
+        int first=TIME_FRAME_UNIT-3;
+        if(str[first]==L' ')first++;
+        int length=TIME_FRAME_UNIT-first+1;
+        TextOutW(dc,x,y,str+first,length);
+        if(!millis)return;
+        SIZE extent={0};
+        GetTextExtentPoint32W(dc,str+first,length,&extent);
+        x=draw_time_divider(dc,x+extent.cx,y,cell);
+    }
+    TextOutW(dc,x,y,str+TIME_MS_START,5);
+}
+static void draw_times(HDC dc,int height,int64_t at,int64_t length,unsigned format,unsigned fps,bool paused)
 {
     wchar_t a[TIME_FIELD_CELLS+1],b[TIME_FIELD_CELLS+1];stamp(at,format,fps,a);stamp(length,format,fps,b);
-    draw_time_field(dc,TIME_CURRENT_X,a,RGB(242,244,249));
-    draw_time_field(dc,TIME_TOTAL_X,b,RGB(185,195,207));
-    if(paused) {
-        int x=TIME_PAUSE_X;
-        line(dc,x,HEIGHT-30,x,HEIGHT-16,RGB(145,160,178),2);
-        line(dc,x+5,HEIGHT-30,x+5,HEIGHT-16,RGB(145,160,178),2);
+    bool compact=height==PANEL_HEIGHT;
+    int cell=compact?PANEL_TIME_CELL:TIME_CELL;
+    int y=compact?PANEL_OPT_Y+3:height-36;
+    int total=(compact?PANEL_TIME_RIGHT:RIGHT)-TIME_FIELD_CELLS*cell;
+    int current=total-(compact?PANEL_TIME_GAP:TIME_GAP)-TIME_FIELD_CELLS*cell;
+    draw_time_field(dc,y,current,cell,a,RGB(242,244,249));
+    draw_time_field(dc,y,total,cell,b,RGB(185,195,207));
+    if(paused && !compact) {
+        int x=current-16;
+        line(dc,x,y+6,x,y+20,RGB(145,160,178),2);
+        line(dc,x+5,y+6,x+5,y+20,RGB(145,160,178),2);
     }
 }
-static void draw_button_sized(HDC dc,int x,int y,int width,const wchar_t *label,bool selected)
+static void draw_button_sized(HDC dc,int x,int y,int width,int height,const wchar_t *label,
+                              bool selected,int label_width,bool off)
 {
     HBRUSH brush=CreateSolidBrush(selected?RGB(33,55,63):RGB(21,24,29));
-    HPEN pen=CreatePen(PS_SOLID,selected?2:1,selected?RGB(160,221,226):RGB(81,89,103));
+    HPEN pen=CreatePen(PS_SOLID,selected?2:1,off?RGB(189,112,112):
+                       selected?RGB(160,221,226):RGB(81,89,103));
     HGDIOBJ ob=SelectObject(dc,brush),op=SelectObject(dc,pen);
-    RoundRect(dc,x,y,x+width,y+26,8,8);
+    RoundRect(dc,x,y,x+width,y+height,8,8);
     SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(brush);DeleteObject(pen);
     SIZE extent={0};GetTextExtentPoint32W(dc,label,(int)wcslen(label),&extent);
-    text(dc,x+(width-extent.cx)/2,y+(26-extent.cy)/2,label,RGB(236,240,246));
+    text(dc,x+(label_width-extent.cx)/2,y+(height-extent.cy)/2,label,RGB(236,240,246));
 }
-static void draw_option(HDC dc,int slot,const wchar_t *label,bool selected)
+static void draw_option(HDC dc,const visual_t *v,int slot,const wchar_t *label,bool selected)
 {
-    draw_button_sized(dc,TOOL_X+slot*OPT_STEP,OPTIONS_Y,OPT_WIDTH,label,selected);
+    int width=option_width(v,slot);
+    draw_button_sized(dc,option_x(v,slot),option_y(v,slot),width,button_height(v),label,selected,width,false);
+}
+static void fill_color(HDC dc,int x,int y,int w,int h,COLORREF color)
+{
+    RECT rect={x,y,x+w,y+h};
+    SetDCBrushColor(dc,color);
+    FillRect(dc,&rect,GetStockObject(DC_BRUSH));
+}
+static void draw_language(HDC dc,const visual_t *v,unsigned language)
+{
+    draw_option(dc,v,OPT_LANGUAGE,L"",false);
+    int x=option_x(v,OPT_LANGUAGE)+(option_width(v,OPT_LANGUAGE)-42)/2;
+    int y=option_y(v,OPT_LANGUAGE)+(button_height(v)-12)/2;
+    if(language==LANG_DE) {
+        fill_color(dc,x,y,18,4,RGB(0,0,0));
+        fill_color(dc,x,y+4,18,4,RGB(221,0,0));
+        fill_color(dc,x,y+8,18,4,RGB(255,206,0));
+    } else {
+        fill_color(dc,x,y,18,12,RGB(25,48,100));
+        line(dc,x+1,y+1,x+17,y+11,RGB(255,255,255),2);
+        line(dc,x+1,y+10,x+17,y,RGB(255,255,255),2);
+        fill_color(dc,x,y+4,18,4,RGB(255,255,255));
+        fill_color(dc,x+7,y,4,12,RGB(255,255,255));
+        fill_color(dc,x,y+5,18,2,RGB(204,24,46));
+        fill_color(dc,x+8,y,2,12,RGB(204,24,46));
+    }
+    text(dc,x+23,y-3,language==LANG_DE?L"DE":L"EN",RGB(236,240,246));
 }
 static void draw_swatch(HDC dc,int x,int y,COLORREF color,bool selected)
 {
@@ -1053,26 +1329,30 @@ static void draw_swatch(HDC dc,int x,int y,COLORREF color,bool selected)
     HBRUSH brush=CreateSolidBrush(color);
     if(brush){FillRect(dc,&r,brush);DeleteObject(brush);}
 }
-static void draw_toolbar(HDC dc,int mode,bool enabled,bool options,bool show_palette,bool show_claps,
+static void draw_toolbar(HDC dc,const visual_t *v,int mode,bool enabled,bool options,bool show_palette,bool show_claps,
                          unsigned color,unsigned format,unsigned fps,unsigned language)
 {
-    for(int i=0;i<TOOL_COUNT;i++)
-        draw_button_sized(dc,TOOL_X+i*TOOL_STEP,27,TOOL_BUTTON_W,view_labels[language][i],
+    for(int i=0;i<TOOL_COUNT;i++) {
+        int width=toolbar_width(v,i);
+        draw_button_sized(dc,toolbar_x(v,i),toolbar_y(v),width,button_height(v),view_labels[language][i],
                     i<VIEW_COUNT?enabled&&i==mode:i==TOOL_COLOR?show_palette:
-                    i==TOOL_CLAP?enabled&&show_claps:i==TOOL_OPTIONS?options:!enabled);
-    draw_swatch(dc,SWATCH_X+TOOL_BUTTON_W-26,29,palette[color],false);
+                    i==TOOL_CLAP?enabled&&show_claps:i==TOOL_OPTIONS?options:!enabled,
+                    v->video_panel && i==TOOL_COLOR?width-16:width,v->video_panel && i==TOOL_OFF);
+    }
+    int swatch_offset=(button_height(v)-22)/2;
+    if(v->video_panel)
+        fill_color(dc,toolbar_x(v,TOOL_COLOR)+toolbar_width(v,TOOL_COLOR)-15,toolbar_y(v)+7,10,10,palette[color]);
+    else draw_swatch(dc,SWATCH_X+TOOL_BUTTON_W-26,toolbar_y(v)+swatch_offset,palette[color],false);
     if(show_palette)for(unsigned i=0;i<COLOR_COUNT;i++)
-        draw_swatch(dc,SWATCH_X+i*SWATCH_STEP+2,OPTIONS_Y+2,palette[i],i==color);
+        draw_swatch(dc,swatch_row_x(v)+i*SWATCH_STEP+2,options_y(v)+swatch_offset,palette[i],i==color);
     if(options) {
-        static const wchar_t *const labels[]={L"HH",L"MM",L"SS",L"mmm",L"FF"};
-        for(unsigned i=0;i<=OPT_FF;i++)draw_option(dc,i,labels[i],(format&(1u<<i))!=0);
-        draw_option(dc,OPT_FPS_DOWN,L"\u2212 FPS",false);
+        for(unsigned i=0;i<=OPT_FF;i++)draw_option(dc,v,i,time_option_labels[i],(format&(1u<<i))!=0);
         wchar_t label[50];
         unsigned rate=frame_rates[effective_fps(fps)-1];
-        if(rate%1000)_snwprintf(label,50,L"+ %u%c%03u fps",rate/1000,language==LANG_DE?L',':L'.',rate%1000);
-        else _snwprintf(label,50,L"+ %u fps",rate/1000);
-        draw_option(dc,OPT_FPS_UP,label,false);
-        draw_option(dc,OPT_LANGUAGE,language==LANG_DE?L"Sprache: DE":L"Language: EN",false);
+        if(rate%1000)_snwprintf(label,50,L"%u%c%03u fps",rate/1000,language==LANG_DE?L',':L'.',rate%1000);
+        else _snwprintf(label,50,L"%u fps",rate/1000);
+        draw_option(dc,v,OPT_FPS,label,false);
+        draw_language(dc,v,language);
     }
 }
 static COLORREF shade(COLORREF color,int percent)
@@ -1090,24 +1370,34 @@ static bool has_clap(const context_t *c,unsigned start,unsigned end)
 }
 static void draw_grid(HDC dc,const visual_t *v,int top,int bottom,COLORREF color)
 {
-    enum { LEVELS=24, CELL=6 };
-    int base=(top+bottom+LEVELS*CELL)/2;
+    enum { MAX_LEVELS=24 };
+    const int cell=v->video_panel?4:6;
+    const int levels=CLAMP((bottom-top-2)/cell,1,MAX_LEVELS);
+    const int base=(top+bottom+levels*cell)/2;
     line(dc,LEFT,base+1,RIGHT,base+1,shade(color,35),1);
-    HBRUSH colors[LEVELS]={0};
-    for(int i=0;i<LEVELS;i++)
-        colors[i]=CreateSolidBrush(shade(color,55+i*45/(LEVELS-1)));
+    HBRUSH colors[MAX_LEVELS]={0};
+    for(int i=0;i<levels;i++)
+        colors[i]=CreateSolidBrush(shade(color,55+i*45/(levels>1?levels-1:1)));
     for(unsigned col=0;col<RIGHT-LEFT;col+=RASTER_STEP) {
         int a=amplitude(v->columns[col]);
         if(!a)continue;
-        int extent=(a*LEVELS*CELL+v->drawn_max-1)/v->drawn_max;
-        for(int level=0;level<LEVELS && level*CELL<extent;level++) {
-            int y=base-level*CELL;
-            int h=CLAMP(extent-level*CELL,1,CELL-1);
-            RECT cell={LEFT+(int)col,y-h,CLAMP(LEFT+(int)(col+RASTER_STEP)-1,LEFT,RIGHT),y};
-            if(colors[level])FillRect(dc,&cell,colors[level]);
+        int extent=(a*levels*cell+v->drawn_max-1)/v->drawn_max;
+        for(int level=0;level<levels && level*cell<extent;level++) {
+            int y=base-level*cell;
+            int h=CLAMP(extent-level*cell,1,cell-1);
+            RECT dot={LEFT+(int)col,y-h,CLAMP(LEFT+(int)(col+RASTER_STEP)-1,LEFT,RIGHT),y};
+            if(colors[level])FillRect(dc,&dot,colors[level]);
         }
     }
-    for(int i=0;i<LEVELS;i++)if(colors[i])DeleteObject(colors[i]);
+    for(int i=0;i<levels;i++)if(colors[i])DeleteObject(colors[i]);
+}
+static peak_t grid_peak(const context_t *c,uint64_t duration_us,unsigned col)
+{
+    const uint64_t span=(RIGHT-LEFT)*10000ULL;
+    unsigned next=CLAMP(col+RASTER_STEP,0,RIGHT-LEFT);
+    unsigned first=(unsigned)(col*duration_us/span);
+    unsigned end=(unsigned)((next*duration_us+span-1)/span);
+    return peak_range(c,first,CLAMP(end,0,c->count));
 }
 static void draw_wave(HDC dc,const visual_t *v,int mode,int top,int bottom,COLORREF color)
 {
@@ -1163,16 +1453,14 @@ static bool draw(visual_t *v)
         v->drawn_analyzing!=analyzing || v->drawn_options!=options || v->drawn_format!=format || v->drawn_fps!=fps || v->drawn_language!=language || v->drawn_error!=error ||
         (v->drawn_count!=c->count && now-v->rebuilt_at>=500);
     if(rebuild) {
-        uint64_t total=length?(uint64_t)length/10000:c->count;
+        uint64_t duration=length?(uint64_t)length:c->count*10000ULL;
+        uint64_t total=duration/10000;
         for(unsigned col=0;col<RIGHT-LEFT;col++) {
-            if(mode!=VIEW_GRID || col%RASTER_STEP==0) {
+            if(mode==VIEW_GRID) {
+                if(col%RASTER_STEP==0)v->columns[col]=grid_peak(c,duration,col);
+            } else {
                 unsigned i=(unsigned)(col*total/(RIGHT-LEFT));
                 unsigned end=(unsigned)((col+1)*total/(RIGHT-LEFT))+1;
-                if(mode==VIEW_GRID) {
-                    unsigned next=CLAMP(col+RASTER_STEP,0,RIGHT-LEFT);
-                    end=(unsigned)((next*total+(RIGHT-LEFT)-1)/(RIGHT-LEFT));
-                    i=(unsigned)((col*total+(RIGHT-LEFT)-1)/(RIGHT-LEFT));
-                }
                 if(end>c->count)end=c->count;
                 v->columns[col]=peak_range(c,i,end);
             }
@@ -1192,29 +1480,39 @@ static bool draw(visual_t *v)
     LeaveCriticalSection(&c->lock);
     if(!rebuild && v->drawn_time==at/250000 && v->drawn_state==state &&
        (state==PLAYING_S || v->drawn_x==x)) return false;
-    int top,bottom;view_bounds(mode,&top,&bottom);
+    int height=visual_height(v),top,bottom;view_bounds(v,mode,&top,&bottom);
     if(rebuild) {
         HDC dc=v->base_dc;
-        PatBlt(dc,0,0,WIDTH,HEIGHT,BLACKNESS);
+        PatBlt(dc,0,0,WIDTH,height,BLACKNESS);
         SetBkMode(dc,TRANSPARENT);
         SelectObject(dc,v->small_font);
-        draw_toolbar(dc,mode,enabled,options,show_palette,show_claps,color,format,fps,language);
+        draw_toolbar(dc,v,mode,enabled,options,show_palette,show_claps,color,format,fps,language);
         if(enabled) {
             draw_wave(dc,v,mode,top,bottom,palette[color]);
             if(show_claps && v->drawn_claps_ready)draw_claps(dc,v,top);
+            if(v->video_panel)line(dc,LEFT,PANEL_RAIL,RIGHT+1,PANEL_RAIL,RGB(81,89,103),2);
         }
         static const wchar_t *const status[2][4]={
             {L"Analyse \u2026",L"Analyse fehlgeschlagen",L"Keine Datei-Wellenform",L"Analyse nicht gestartet"},
             {L"Analyzing \u2026",L"Analysis failed",L"No file waveform",L"Analysis could not start"}
         };
-        if(error||analyzing)text(dc,LEFT,HEIGHT-28,status[language][error],error?RGB(246,126,113):RGB(145,160,178));
+        if(error||analyzing)text(dc,v->video_panel?PANEL_LANG_X+PANEL_LANG_W+12:LEFT,
+                                v->video_panel?toolbar_y(v)+3:height-28,status[language][error],
+                                error?RGB(246,126,113):RGB(145,160,178));
         GdiFlush();v->rebuilt_at=now;v->rebuilds++;
     }
-    BitBlt(v->dc,0,0,WIDTH,HEIGHT,v->base_dc,0,0,SRCCOPY);
-    SetBkMode(v->dc,TRANSPARENT);SelectObject(v->dc,v->font);
+    BitBlt(v->dc,0,0,WIDTH,height,v->base_dc,0,0,SRCCOPY);
+    SetBkMode(v->dc,TRANSPARENT);SelectObject(v->dc,v->video_panel?v->small_font:v->font);
     SetTextAlign(v->dc,TA_LEFT|TA_TOP);
-    draw_times(v->dc,at,length,format,fps,state==PAUSE_S);
-    if(enabled && x>=LEFT && x<=RIGHT)line(v->dc,x,top-4,x,bottom+3,RGB(246,249,250),2);
+    draw_times(v->dc,height,at,length,format,fps,state==PAUSE_S);
+    if(enabled && x>=LEFT && x<=RIGHT) {
+        int end=bottom+3;
+        if(v->video_panel) {
+            line(v->dc,LEFT,PANEL_RAIL,x+1,PANEL_RAIL,palette[color],2);
+            end=PANEL_RAIL+4;
+        }
+        line(v->dc,x,top-4,x,end,RGB(246,249,250),2);
+    }
     GdiFlush();v->drawn_x=x;v->drawn_time=at/250000;v->drawn_state=state;
     return true;
 }
@@ -1252,6 +1550,33 @@ static DWORD WINAPI Render(void *data)
     return 0;
 }
 static block_t *Audio(filter_t *f,block_t *b) { (void)f;return b; }
+static bool create_surfaces(visual_t *v)
+{
+    int height=visual_height(v);
+    BITMAPINFO bi={0};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth=WIDTH;bi.bmiHeader.biHeight=-height;
+    bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
+    v->dc=CreateCompatibleDC(NULL);v->base_dc=CreateCompatibleDC(NULL);
+    if(!v->dc || !v->base_dc)return false;
+    v->bitmap=CreateDIBSection(v->dc,&bi,DIB_RGB_COLORS,(void **)&v->pixels,NULL,0);
+    if(!v->bitmap)return false;
+    v->old_bitmap=SelectObject(v->dc,v->bitmap);
+    if(!v->old_bitmap)return false;
+    v->base_bitmap=CreateCompatibleBitmap(v->dc,WIDTH,height);
+    if(!v->base_bitmap)return false;
+    v->old_base_bitmap=SelectObject(v->base_dc,v->base_bitmap);
+    v->font=CreateFontW(-24,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Bahnschrift");
+    v->small_font=CreateFontW(-15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+    return v->old_base_bitmap && v->font && v->small_font;
+}
+static void destroy_surfaces(visual_t *v)
+{
+    if(v->dc && v->old_bitmap)SelectObject(v->dc,v->old_bitmap);
+    if(v->base_dc && v->old_base_bitmap)SelectObject(v->base_dc,v->old_base_bitmap);
+    if(v->base_bitmap)DeleteObject(v->base_bitmap);if(v->base_dc)DeleteDC(v->base_dc);
+    if(v->bitmap)DeleteObject(v->bitmap);if(v->dc)DeleteDC(v->dc);
+    if(v->font)DeleteObject(v->font);if(v->small_font)DeleteObject(v->small_font);
+}
 static int OpenVisual(vlc_object_t *obj)
 {
     filter_t *f=(filter_t *)obj;
@@ -1305,22 +1630,7 @@ static int OpenVisual(vlc_object_t *obj)
     sp->b_subtitle=false;sp->b_absolute=true;sp->i_alpha=255;
     sp->i_original_picture_width=WIDTH;sp->i_original_picture_height=HEIGHT;
     vout_PutSubpicture(v->vout,sp);
-    BITMAPINFO bi={0};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth=WIDTH;bi.bmiHeader.biHeight=-HEIGHT;
-    bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
-    v->dc=CreateCompatibleDC(NULL);
-    v->base_dc=CreateCompatibleDC(NULL);
-    v->bitmap=CreateDIBSection(v->dc,&bi,DIB_RGB_COLORS,(void **)&v->pixels,NULL,0);
-    if(!v->dc || !v->base_dc || !v->bitmap)goto fail;
-    v->old_bitmap=SelectObject(v->dc,v->bitmap);
-    /* The memory DC initially contains a monochrome bitmap. Create the cached
-       surface from the selected 32-bit DIB, not that default 1-bit surface. */
-    v->base_bitmap=CreateCompatibleBitmap(v->dc,WIDTH,HEIGHT);
-    if(!v->base_bitmap)goto fail;
-    v->old_base_bitmap=SelectObject(v->base_dc,v->base_bitmap);
-    v->font=CreateFontW(-24,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Bahnschrift");
-    v->small_font=CreateFontW(-15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-    if(!v->font||!v->small_font)goto fail;
+    if(!create_surfaces(v))goto fail;
     v->stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!v->stop)goto fail;
     var_AddCallback(v->vout,"mouse-button-down",MouseButton,v);
@@ -1333,11 +1643,7 @@ static int OpenVisual(vlc_object_t *obj)
     msg_Info(obj,"Native waveform video output ready");return VLC_SUCCESS;
 fail:
     if(v->stop)CloseHandle(v->stop);
-    if(v->dc && v->old_bitmap)SelectObject(v->dc,v->old_bitmap);
-    if(v->base_dc && v->old_base_bitmap)SelectObject(v->base_dc,v->old_base_bitmap);
-    if(v->base_bitmap)DeleteObject(v->base_bitmap);if(v->base_dc)DeleteDC(v->base_dc);
-    if(v->bitmap)DeleteObject(v->bitmap);if(v->dc)DeleteDC(v->dc);
-    if(v->font)DeleteObject(v->font);if(v->small_font)DeleteObject(v->small_font);
+    destroy_surfaces(v);
     if(v->vout)aout_filter_RequestVout(f,v->vout,NULL);
     if(v->canvas)release_canvas(v->canvas);
     release_context(c);free(v);return VLC_EGENERIC;
@@ -1355,8 +1661,186 @@ static void CloseVisual(vlc_object_t *obj)
        so no SPU callback can run after returning/unloading this filter. */
     msg_Dbg(f,"waveform render frames=%u static=%u applied=%u",v->frames,v->rebuilds,v->canvas->applied);
     release_canvas(v->canvas);
-    SelectObject(v->base_dc,v->old_base_bitmap);DeleteObject(v->base_bitmap);DeleteDC(v->base_dc);
-    SelectObject(v->dc,v->old_bitmap);DeleteObject(v->bitmap);DeleteDC(v->dc);
-    DeleteObject(v->font);DeleteObject(v->small_font);
+    destroy_surfaces(v);
     release_context(v->ctx);free(v);
+}
+typedef struct {
+    visual_t visual;
+    image_handler_t *scaler,*panel_converter;
+    picture_t *rgb,*panel;
+    video_format_t scaled_format,panel_format;
+    unsigned left,panel_left,top_height;
+    bool drawn,logged,coded_mouse;
+} video_panel_t;
+
+static void sized_format(video_format_t *f,unsigned width,unsigned height)
+{
+    f->i_width=f->i_visible_width=width;
+    f->i_height=f->i_visible_height=height;
+    f->i_x_offset=f->i_y_offset=0;
+}
+static bool video_active(context_t *c)
+{
+    EnterCriticalSection(&c->lock);
+    bool active=c->video_active;
+    LeaveCriticalSection(&c->lock);
+    return active && WaitForSingleObject(c->stop,0)!=WAIT_OBJECT_0;
+}
+static bool update_video_panel(video_panel_t *p)
+{
+    visual_t *v=&p->visual;
+    if(draw(v) || !p->panel) {
+        v->frames++;
+        for(unsigned y=0;y<PANEL_HEIGHT;y++)
+            memcpy(p->rgb->p[0].p_pixels+y*p->rgb->p[0].i_pitch,v->pixels+y*WIDTH*4,WIDTH*4);
+        picture_t *next=image_Convert(p->panel_converter,p->rgb,&p->rgb->format,&p->panel_format);
+        if(next) {
+            if(p->panel)picture_Release(p->panel);
+            p->panel=next;
+        }
+    }
+    return p->panel!=NULL;
+}
+static bool blit_video_planes(picture_t *dst,const picture_t *src,unsigned x,unsigned y)
+{
+    if(dst->i_planes!=src->i_planes || src->format.i_chroma!=dst->format.i_chroma)return false;
+    const unsigned w=src->format.i_visible_width,h=src->format.i_visible_height;
+    for(int plane=0;plane<dst->i_planes;plane++) {
+        const unsigned sub=plane?2:1;
+        plane_t *d=&dst->p[plane];const plane_t *s=&src->p[plane];
+        const unsigned bpp=d->i_pixel_pitch;
+        unsigned rows=h/sub,bytes=(w/sub)*bpp;
+        unsigned start=(x/sub)*bpp,line=y/sub;
+        if(!d->p_pixels || !s->p_pixels || !bpp || s->i_pixel_pitch!=(int)bpp ||
+           s->i_pitch<(int)bytes || d->i_pitch<(int)(start+bytes) ||
+           s->i_lines<(int)rows || d->i_lines<(int)(line+rows))return false;
+        for(unsigned row=0;row<rows;row++)
+            memcpy(d->p_pixels+(line+row)*d->i_pitch+start,s->p_pixels+row*s->i_pitch,bytes);
+    }
+    return true;
+}
+static picture_t *VideoWithWaveform(filter_t *f,picture_t *source)
+{
+    video_panel_t *p=(void *)f->p_sys;
+    p->drawn=false;
+    if(!video_active(p->visual.ctx) || !update_video_panel(p))return source;
+    picture_t *small=image_Convert(p->scaler,source,&f->fmt_in.video,&p->scaled_format);
+    if(!small)return source;
+    picture_t *out=filter_NewPicture(f);
+    if(out) {
+        const video_format_t *fmt=&f->fmt_out.video;
+        for(int i=0;i<out->i_planes;i++) {
+            plane_t *plane=&out->p[i];
+            int fill=i?128:fmt->b_color_range_full||fmt->i_chroma==VLC_CODEC_J420?0:16;
+            for(int y=0;y<plane->i_lines;y++)memset(plane->p_pixels+y*plane->i_pitch,fill,plane->i_pitch);
+        }
+        bool ok=blit_video_planes(out,small,fmt->i_x_offset+p->left,fmt->i_y_offset) &&
+                blit_video_planes(out,p->panel,fmt->i_x_offset+p->panel_left,fmt->i_y_offset+p->top_height);
+        if(ok) {
+            picture_CopyProperties(out,source);
+            picture_Release(source);source=out;p->drawn=true;
+            if(!p->logged) { msg_Dbg(f,"waveform video composed: %ux%u + %ux%u",
+                p->scaled_format.i_width,p->scaled_format.i_height,
+                p->panel_format.i_width,p->panel_format.i_height);p->logged=true; }
+        } else picture_Release(out);
+    }
+    picture_Release(small);
+    return source;
+}
+static int VideoPanelMouse(filter_t *f,vlc_mouse_t *out,const vlc_mouse_t *old,const vlc_mouse_t *in)
+{
+    video_panel_t *p=(void *)f->p_sys;*out=*in;
+    context_t *c=p->visual.ctx;
+    if(!p->drawn || !video_active(c))return VLC_SUCCESS;
+    const video_format_t *fmt=&f->fmt_in.video;
+    int x=in->i_x-(int)fmt->i_x_offset,y=in->i_y-(int)fmt->i_y_offset;
+    /* VLC 3's Win32 Direct3D event loop scales mouse motion by the coded
+       dimensions. The picture layout uses the visible dimensions instead. */
+    if(p->coded_mouse) {
+        x=(int)((int64_t)x*fmt->i_visible_width/fmt->i_width);
+        y=(int)((int64_t)y*fmt->i_visible_height/fmt->i_height);
+    }
+    int panel_x=x-(int)p->panel_left;
+    if(panel_x>=0 && panel_x<(int)p->panel_format.i_width && y>=(int)p->top_height &&
+       y<(int)(p->top_height+p->panel_format.i_height)) {
+        bool click=vlc_mouse_IsLeftPressed(in) && !vlc_mouse_IsLeftPressed(old);
+        if(click || (in->b_double_click && !old->b_double_click && !vlc_mouse_IsLeftPressed(in))) {
+            EnterCriticalSection(&c->lock);
+            if(c->video_active)plugin_click(&p->visual,
+                (int)(((int64_t)panel_x*2+1)*WIDTH/(2*p->panel_format.i_width)),
+                (int)(((int64_t)(y-p->top_height)*2+1)*PANEL_HEIGHT/(2*p->panel_format.i_height)));
+            LeaveCriticalSection(&c->lock);
+        }
+        out->b_double_click=false;
+    } else if(x>=(int)p->left && x<(int)(p->left+p->scaled_format.i_width) && y>=0 && y<(int)p->top_height) {
+        out->i_x=fmt->i_x_offset+(int)((int64_t)(x-p->left)*fmt->i_visible_width/p->scaled_format.i_width);
+        out->i_y=fmt->i_y_offset+(int)((int64_t)y*fmt->i_visible_height/p->top_height);
+    }
+    return VLC_SUCCESS;
+}
+static void video_layout(video_panel_t *p,const video_format_t *fmt)
+{
+    unsigned w=fmt->i_visible_width,h=fmt->i_visible_height;
+    unsigned sar_num=fmt->i_sar_num?fmt->i_sar_num:1,sar_den=fmt->i_sar_den?fmt->i_sar_den:1;
+    unsigned max_panel_h=(h*28/100)&~1u;
+    unsigned panel_w=w&~1u;
+    uint64_t full_height=(uint64_t)panel_w*sar_num*PANEL_HEIGHT/((uint64_t)sar_den*WIDTH);
+    unsigned panel_h=(unsigned)CLAMP(full_height,2,max_panel_h)&~1u;
+    if(full_height>max_panel_h)
+        panel_w=(unsigned)CLAMP((uint64_t)panel_h*sar_den*WIDTH/((uint64_t)sar_num*PANEL_HEIGHT),2,panel_w)&~1u;
+    p->top_height=(h&~1u)-panel_h;
+    unsigned scaled_w=(unsigned)((uint64_t)w*p->top_height/h)&~1u;
+    p->left=((w-scaled_w)/2)&~1u;
+    p->panel_left=((w-panel_w)/2)&~1u;
+    p->scaled_format=*fmt;sized_format(&p->scaled_format,scaled_w,p->top_height);
+    p->panel_format=*fmt;sized_format(&p->panel_format,panel_w,panel_h);
+}
+static void CloseVideoPanel(vlc_object_t *obj)
+{
+    filter_t *f=(filter_t *)obj;video_panel_t *p=(void *)f->p_sys;
+    if(p->panel)picture_Release(p->panel);
+    if(p->rgb)picture_Release(p->rgb);
+    if(p->panel_converter)image_HandlerDelete(p->panel_converter);
+    if(p->scaler)image_HandlerDelete(p->scaler);
+    destroy_surfaces(&p->visual);
+    release_context(p->visual.ctx);free(p);
+}
+static int OpenVideoPanel(vlc_object_t *obj)
+{
+    filter_t *f=(filter_t *)obj;
+    const video_format_t *fmt=&f->fmt_in.video;
+    switch(fmt->i_chroma) {
+        case VLC_CODEC_I420:case VLC_CODEC_J420:case VLC_CODEC_YV12:case VLC_CODEC_NV12:break;
+        default:return VLC_EGENERIC;
+    }
+    unsigned w=fmt->i_visible_width,h=fmt->i_visible_height;
+    if(w<160 || h<120 || ((fmt->i_x_offset|fmt->i_y_offset)&1) ||
+       fmt->orientation!=ORIENT_NORMAL || fmt->projection_mode!=PROJECTION_MODE_RECTANGULAR ||
+       fmt->transfer==TRANSFER_FUNC_SMPTE_ST2084 || fmt->transfer==TRANSFER_FUNC_HLG ||
+       !video_format_IsSimilar(fmt,&f->fmt_out.video))return VLC_EGENERIC;
+    video_panel_t *p=calloc(1,sizeof(*p));
+    if(!p)return VLC_ENOMEM;
+    AcquireSRWLockShared(&global_lock);
+    context_t *c=global;
+    if(c && c->intf->obj.libvlc==obj->obj.libvlc)InterlockedIncrement(&c->references);
+    else c=NULL;
+    ReleaseSRWLockShared(&global_lock);
+    if(!c){free(p);return VLC_EGENERIC;}
+    f->p_sys=(void *)p;
+    p->visual.ctx=c;p->visual.video_panel=true;
+    video_layout(p,fmt);
+    char *vout=var_InheritString(f,"vout");
+    p->coded_mouse=vout && (!strcmp(vout,"direct3d11") || !strcmp(vout,"direct3d9"));
+    free(vout);
+    video_format_t rgb;video_format_Init(&rgb,VLC_CODEC_RGB32);
+    sized_format(&rgb,WIDTH,PANEL_HEIGHT);
+    rgb.i_rmask=0x00ff0000;rgb.i_gmask=0x0000ff00;rgb.i_bmask=0x000000ff;
+    rgb.i_sar_num=rgb.i_sar_den=1;
+    p->rgb=picture_NewFromFormat(&rgb);video_format_Clean(&rgb);
+    p->scaler=image_HandlerCreate(f);p->panel_converter=image_HandlerCreate(f);
+    if(!p->rgb || !p->scaler || !p->panel_converter || !create_surfaces(&p->visual)) {
+        CloseVideoPanel(obj);return VLC_EGENERIC;
+    }
+    f->pf_video_filter=VideoWithWaveform;f->pf_video_mouse=VideoPanelMouse;
+    return VLC_SUCCESS;
 }

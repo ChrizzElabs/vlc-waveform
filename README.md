@@ -2,24 +2,27 @@
 
 **An independent, open-source waveform visualization plugin for VLC media player 3.x on Windows.**
 
-VLC Waveform displays the waveform of an entire audio file directly inside VLC.
+VLC Waveform displays the waveform of an entire file directly inside VLC, either
+for audio on its own or in a compact panel below the video.
 
 Click anywhere on the waveform to jump to that position. Playback remains paused when seeking from pause.
 
 ![VLC Waveform in VLC (version 1.0.4)](docs/screenshot.png)
 
-*Screenshot from version 1.0.4; the controls changed in 1.0.5.*
+*Screenshot of the audio-only view in version 1.0.4.*
 
 ## Features
 
 - Full-file waveform visualization
 - Supported formats: WAV, FLAC, MP3 and M4A
+- Optional waveform below local videos, tested with H.264/AAC MP4 and MKV
 - Click-to-seek navigation
 - Preserves the paused state when seeking
 - Contour, Pulse and Grid, each with a saved choice of eight colors
 - Grid dots represent measured peak levels
 - Optional slate markers for short, isolated claps (not guaranteed to catch every clap)
-- Independently selectable HH, MM, SS, mmm and FF fields, with a separate frame-rate setting
+- Independently selectable time fields, one button to cycle frame rates, and
+  distinctly separated frames and milliseconds: `00:13 | 18f | 720ms`
 - Enable/disable functionality
 - Re-enable through VLC's Audio > Visualizations menu
 
@@ -42,13 +45,21 @@ Download the latest installer from the [GitHub Releases](https://github.com/Chri
 
 The offline installer requires no administrator privileges and installs the plugin for the current user.
 
-After installation, open VLC and select the waveform visualization from the Audio > Visualizations menu (German UI: *Audio > Visualisierungen > Wellenform*).
+For audio, open VLC normally. Select **Audio > Visualizations > Wellenform**
+if the display is off.
 
-A separate ZIP package is available for users who prefer a portable payload without the installer.
+For video, use **VLC Waveform > VLC mit Video-Wellenform** in the Windows Start
+menu. This starts the installed VLC with software decoding and Direct3D11
+for that launch. Open a video and use **Audio > Visualizations > Wellenform**
+to re-enable the panel if needed. **Off** restores the full picture and briefly
+shows how to turn the panel back on. If VLC's fullscreen controller covers
+the panel, drag it to a clear spot.
 
-## Release 1.0.5
+Video analysis uses the first audio track. HDR and streams are outside the
+verified scope. A regular VLC launch can still use hardware decoding.
 
-Re-enabling the waveform via the VLC menu starts in Contour. With hours hidden, the clock continues from 59:59 to 60:00. Old waveform caches are rebuilt on demand; a new analysis is saved only after a successful decoder exit.
+A separate ZIP package includes instructions for installing without the setup EXE.
+See the [changelog](CHANGELOG.md) for previous versions.
 
 ## Security and Verification
 
@@ -68,7 +79,7 @@ The distribution includes FFmpeg 9.0.2 audio-decoding components.
 
 This repository contains the plugin, installer and packaging sources plus build documentation (see `plugin/README.md`, `installer/README.md`, `decoder/README.md` and `QUELLEN.txt`).
 
-The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. Those large archives are intentionally not stored in this repository; they are part of the release asset `VLC-Waveform-Quellen-1.0.5.zip`.
+The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. These archives are included in `VLC-Waveform-Quellen-1.1.0.zip`.
 
 ## Licensing
 

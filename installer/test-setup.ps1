@@ -9,6 +9,7 @@ $app = Join-Path $base 'Setup'
 $config = Join-Path $app 'test-profile\Roaming\vlc\vlcrc'
 $runtime = Join-Path $app 'test-profile\Local\VLCWaveform'
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{716CCB26-F499-4D16-A14D-55A690B3EAF4}_is1'
+$videoLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'VLC Waveform Installer Test\VLC mit Video-Wellenform.lnk'
 $realConfig = Join-Path $env:APPDATA 'vlc\vlcrc'
 $configHash = (Get-FileHash $realConfig).Hash
 $userPluginPath = [Environment]::GetEnvironmentVariable('VLC_PLUGIN_PATH','User')
@@ -49,6 +50,13 @@ try {
     if ($code -ne 0) { throw "Setup failed: $code; logs: $base" }
     if (-not (Test-Path $registry)) { throw 'Windows Apps entry missing' }
     if (-not (Test-Path (Join-Path $app 'unins000.exe'))) { throw 'Native uninstaller missing' }
+    $shell = New-Object -ComObject WScript.Shell
+    if (-not (Test-Path -LiteralPath $videoLink)) { throw 'Video Start menu entry missing' }
+    $link = $shell.CreateShortcut($videoLink)
+    if ($link.TargetPath -ne (Join-Path $vlc 'vlc.exe') -or
+        $link.Arguments -ne '--no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto') {
+      throw 'Video Start menu entry has the wrong launch parameters'
+    }
     $dll = Join-Path $runtime 'plugins\libwaveform_plugin.dll'
     if ((Get-FileHash $dll).Hash -ne (Get-FileHash (Join-Path $root 'native\bin-release\libwaveform_plugin.dll')).Hash) { throw 'Installed DLL differs' }
     $release = Get-Content (Join-Path $root ('dist\VLC-Waveform-'+$Version+'-x64\release-manifest.json')) -Raw | ConvertFrom-Json
@@ -66,6 +74,7 @@ try {
     if ($round -eq 1) { $first = $text } elseif ($first -ne $text) { throw 'Reinstall changed configuration unexpectedly' }
   }
   $tests += 'Offline EXE installation and reinstall; payload hashes and Windows Apps registration correct'
+  $tests += 'Video Start menu shortcut uses the selected VLC and software decoding only for that launch'
   $tests += 'All installed source, license and decoder files match release manifest byte for byte'
   $privateVlc = StartPrivateVlc
   try {
@@ -83,6 +92,7 @@ try {
   $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="'+(Join-Path $base 'uninstall.log')+'"') -PassThru -Wait
   if ($p.ExitCode -ne 0) { throw "Uninstall failed: $($p.ExitCode)" }
   if (Test-Path $registry) { throw 'Windows Apps entry not removed' }
+  if (Test-Path -LiteralPath $videoLink) { throw 'Video Start menu shortcut not removed' }
   if (Test-Path (Join-Path $runtime 'plugins\libwaveform_plugin.dll')) { throw 'DLL not removed' }
   if (Test-Path (Join-Path $runtime 'decoder\ffmpeg.exe')) { throw 'Decoder not removed' }
   $text = [IO.File]::ReadAllText($config)

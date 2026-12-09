@@ -4,9 +4,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
 $payload = Join-Path $root ('dist\VLC-Waveform-'+$Version+'-x64')
 if (-not (Test-Path (Join-Path $payload 'SHA256.json'))) { throw 'Build native/build-package.ps1 first.' }
-$compiler = Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools\inno-7.1.1\ISCC.exe'
+$tools = if ($env:VLC_WAVEFORM_TOOLS) { $env:VLC_WAVEFORM_TOOLS } else { Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools' }
+$compiler = Join-Path $tools 'inno-7.1.1\ISCC.exe'
 if (-not (Test-Path $compiler)) { throw 'Run native/installer/prepare-compiler.ps1 first.' }
-$build = Join-Path $env:LOCALAPPDATA ('Temp\opencode\vlc-native-tools\installer-build-'+$Version+'-'+[guid]::NewGuid().ToString('N'))
+$build = Join-Path $tools ('installer-build-'+$Version+'-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $build | Out-Null
 Copy-Item (Join-Path $PSScriptRoot '*') $build -Force
 $stage = Join-Path $build 'payload'

@@ -1,4 +1,4 @@
-VLC Waveform 1.0.4 - Lizenzen und Weitergabe
+VLC Waveform - Lizenzen und Weitergabe
 
 Dieses Paket enthaelt die passenden vollstaendigen FFmpeg-Quellen direkt
 unter source\ffmpeg\ sowie Pluginquellen, Bauanleitungen und Laufzeithinweise.

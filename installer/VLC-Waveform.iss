@@ -60,7 +60,7 @@ Name: german; MessagesFile: compiler:Languages\German.isl
 
 [Messages]
 german.WelcomeLabel2=Dieser Assistent installiert die native Wellenform fuer VLC 3 (64 Bit).%n%nKein Browserfenster, kein separates Overlay, kein Hintergrunddienst.%n%nBitte VLC vor der Installation schliessen.
-german.FinishedLabel=VLC Waveform wurde eingerichtet.%n%nVLC normal starten und eine Audiodatei oeffnen. In die Wellenform klicken, danach mit Space abhoeren.%n%nBereits laufende Programme, aus denen VLC gestartet wird, gegebenenfalls neu starten.
+german.FinishedLabel=VLC Waveform wurde eingerichtet.%n%nFuer Audio VLC normal starten. Fuer Video im Startmenue VLC mit Video-Wellenform oeffnen.%n%nBereits laufende Programme, aus denen VLC gestartet wird, gegebenenfalls neu starten.
 
 [Files]
 Source: "setup-bridge.ps1"; DestName: "preflight.ps1"; Flags: dontcopy
@@ -77,6 +77,7 @@ Source: "Deinstallieren.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "waveform.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+Name: "{group}\VLC mit Video-Wellenform"; Filename: "{code:VideoVlcExe}"; Parameters: "--no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto"; IconFilename: "{app}\waveform.ico"; Comment: "VLC fuer die Video-Wellenform mit Softwaredecodierung starten"
 Name: "{group}\VLC Waveform - Anleitung"; Filename: "{app}\LIESMICH-Setup.txt"
 Name: "{group}\VLC Waveform - Quellen und Lizenzen"; Filename: "{app}\WEITERGABE.txt"
 Name: "{group}\VLC Waveform entfernen"; Filename: "{uninstallexe}"
@@ -96,6 +97,11 @@ Type: dirifempty; Name: "{app}\setup-support"
 [Code]
 var
   VlcPage: TInputDirWizardPage;
+
+function VideoVlcExe(Param: String): String;
+begin
+  Result := AddBackslash(VlcPage.Values[0]) + 'vlc.exe';
+end;
 
 function VlcIsRunning: Boolean;
 var

@@ -1,3 +1,16 @@
+VLC Waveform 1.1.0 - Wellenform unter dem Video
+- Kompakte, klickbare Wellenform unter dem Bild im selben VLC-Fenster.
+  Windows-Startmenue: VLC Waveform > VLC mit Video-Wellenform.
+  Dieser Start nutzt Softwaredecodierung; der normale VLC-Start bleibt frei davon.
+- Audio > Visualisierungen > Wellenform schaltet die Ansicht ein. Aus stellt
+  das volle Bild wieder her und blendet den Weg zum Wiedereinschalten ein.
+- Kontur, Puls, Raster, Farben und Klappenmarken auch im Video. Klick auf die
+  Wellenform oder die Zeitleiste setzt die Position, auch in Pause.
+- Zeitfelder einzeln waehlbar; eine FPS-Taste schaltet reihum. Frames und
+  Millisekunden sind gekennzeichnet und sichtbar getrennt: 00:13 | 18f | 720ms.
+- Geprueft: lokale MP4/MKV mit H.264/AAC, SDR, VLC 3 x64 und Direct3D11.
+  Analysiert wird die erste Tonspur. HDR und Streams sind nicht zugesichert.
+
 VLC Waveform 1.0.5 - Formen, Klappe und Zeitfelder
 - Ein Menueeintrag Wellenform; bewusstes Wiedereinschalten startet in Kontur.
 - Kontur, Puls und Raster mit je eigener Farbe; Raster zeigt gemessene Spitzen.

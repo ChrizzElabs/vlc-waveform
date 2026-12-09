@@ -1,4 +1,4 @@
-VLC Waveform 1.0.4 - passende Quellen und Bauinformationen
+VLC Waveform - passende Quellen und Bauinformationen
 
 1. FFmpeg
    ffmpeg\ffmpeg-9.0.2.tar.xz ist der unveraenderte offizielle Quellstand.
@@ -34,13 +34,15 @@ VLC Waveform 1.0.4 - passende Quellen und Bauinformationen
    package-release.py erzeugt ein explizit ausgewaehltes Paket ohne private
    Konfigurationen, Testmedien, Anmeldedaten, Prozesslogs oder Browser-Altbestand.
    Fuer den Neubau die Paketstruktur gemaess package-release.py herstellen;
-   plugin\ enthaelt die passenden nativen Plugin-Baudateien der Minimalfassung.
+   plugin\ enthaelt die passenden nativen Plugin-Baudateien.
 
 DOWNLOADSEITEN-TEXT (als Beschreibung zusammen mit dem Installer verwendbar)
-VLC Waveform 1.0.4 - unabhaengiges natives Wellenform-Plugin fuer VLC 3.x x64
-unter Windows. Plugin GPL-2.0-or-later, FFmpeg-Audiodecoder LGPL-2.1-or-later.
+VLC Waveform 1.1.0 zeigt eine klickbare Wellenform fuer Audio und Video in
+VLC 3.x x64 unter Windows. Im Videomodus liegt sie kompakt unter dem Bild.
+Der optionale Startmenueeintrag nutzt dafuer Softwaredecodierung.
+Plugin GPL-2.0-or-later, FFmpeg-Audiodecoder LGPL-2.1-or-later.
 Die jeweils passenden vollstaendigen Quellen und Lizenztexte sind direkt im
 Offline-Installer enthalten und werden unter VLCWaveform\source installiert.
-Optionaler separater Quelldownload: VLC-Waveform-Quellen-1.0.4.zip.
+Optionaler separater Quelldownload: VLC-Waveform-Quellen-1.1.0.zip.
 VLC muss separat installiert sein. Kein Browser, kein Hintergrunddienst.
 Das Setup ist nicht digital signiert; Windows kann einen Warnhinweis anzeigen.

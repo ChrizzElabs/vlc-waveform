@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 - 2026-12-09
+
+- Optional compact waveform below the video in the same VLC window, with
+  click-to-seek even while paused.
+- Added a Start menu entry that enables software decoding for the video
+  waveform without changing the decoding preference for regular VLC launches.
+- Off restores the full video and shows where to re-enable the waveform.
+- One frame-rate button; clear separators for frames and milliseconds.
+- Tested with local SDR H.264/AAC MP4 and MKV in VLC 3.0.24 x64.
+
 ## 1.0.5 - 2026-11-21
 
 - One Audio > Visualizations > Waveform entry. Re-enabling starts in Contour.

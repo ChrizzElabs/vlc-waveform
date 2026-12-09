@@ -1,4 +1,4 @@
-VLC Waveform - natives Plugin fuer VLC 3, Windows 64 Bit
+VLC Waveform 1.1.0 - natives Plugin fuer VLC 3, Windows 64 Bit
 
 INSTALLATION
 1. VLC schliessen.
@@ -19,13 +19,24 @@ FFmpeg analysiert lokale Audiodateien als unsichtbarer Unterprozess.
 Ergebnisse werden unter %LOCALAPPDATA%\VLCWaveform\cache gespeichert.
 Die Anzeige wird nur bei Aenderungen aktualisiert, maximal achtmal pro Sekunde.
 Im unveraenderten Pausenzustand keine neuen Bilder. Analyse mit niedriger Prioritaet.
-SCHALTER UND ANSICHTEN (1.0.4)
-Oben Standard, Kompakt oder Kontrast waehlen. Alle zeigen die gesamte Datei.
+SCHALTER UND ANSICHTEN
+Kontur, Puls oder Raster waehlen. Alle zeigen die gesamte Datei.
+Klappenmarken und Farben sind separat schaltbar. Unter Optionen lassen sich
+Zeitfelder und Sprache einstellen; ein Klick auf die Bildrate schaltet weiter.
 Aus schaltet Wellenform und neue Analysen ab. Wieder einschalten im VLC-Menue:
-Audio > Visualisierungen > Wellenform - Standard / Kompakt / Kontrast.
+Audio > Visualisierungen > Wellenform.
 Ein/Aus und Ansicht werden getrennt von VLCs Einstellungen gespeichert.
 Bei Pause bleibt der Ton pausiert; ein Ausgabewechsel kann bis zum Fortsetzen
 warten. Klick setzt die Position, Leertaste spielt/pausiert. Kein Zoom/Ziehen.
+
+VIDEO-WELLENFORM
+Beim Windows-Setup steht im Startmenue unter VLC Waveform der Eintrag
+VLC mit Video-Wellenform bereit. Bei der ZIP-Installation VLC stattdessen mit
+--no-one-instance --avcodec-hw=none --vout=direct3d11 --waveform-video-auto starten.
+Diese Startoptionen gelten nur fuer diese Instanz. Unter Audio >
+Visualisierungen > Wellenform laesst sich die Ansicht erneut einschalten.
+Die Wellenform ist unter dem Bild im selben Fenster; Aus gibt das Bild frei.
+Die schwebende Vollbildleiste von VLC kann beim Ueberdecken verschoben werden.
 
 NAS-MP3-VORLESEPUFFER (1.0.3)
 MP3-Dateien bis 16 MiB an UNC-Pfaden (\\Server\Freigabe\Datei.mp3) werden
@@ -57,6 +68,7 @@ Fuer unveraenderte Weitergabe den vollstaendigen Installer oder das ganze ZIP
 einschliesslich der Quell-/Lizenzdateien verwenden, nicht einzelne Binaerdateien.
 
 GRENZEN
-VLC 3.x x64 fuer Windows. Bei Filmen bleibt die normale Videoausgabe
-unveraendert; die Wellenform ist fuer reine Audiodateien vorgesehen.
-Lokale Dateien bis 24 Stunden; Streams werden nicht vollstaendig analysiert.
+VLC 3.x x64 fuer Windows. Videomodus geprueft mit lokalen MP4/MKV
+(H.264/AAC, SDR, Softwaredecodierung und Direct3D11). Es wird die erste
+Tonspur analysiert. Klappenmarken sind Hinweise, keine vollstaendige Erkennung.
+Lokale Dateien bis 24 Stunden; HDR und Streams sind nicht zugesichert.

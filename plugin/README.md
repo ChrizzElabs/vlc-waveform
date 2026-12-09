@@ -28,7 +28,7 @@ offiziellen VLC-3.0.24-Quellarchiv und die Importdefinition aus der Laufzeit-DLL
 `build.ps1` kompiliert die Plugin-DLL damit.
 Die Downloads liegen ausschließlich im OpenCode-Temp-Ordner.
 
-Weitergabefassung 1.0.4: `build.ps1 -Release` schreibt separat nach
+Weitergabefassung 1.1.0: `build.ps1 -Release` schreibt separat nach
 `bin-release`, ohne Debugdaten und mit neutralisierten Compilerpfaden.
 Die Minimalfassung entfernt Zoom/Dragging, zeichnet nur bei Änderungen und
 zwischenspeichert die statische Wellenform. Im ausgelieferten
@@ -55,22 +55,56 @@ gibt es einmal **Wellenform**; bewusstes Anwählen startet in **Kontur**.
 - **Optionen** und **Aus** bleiben separat. Alte Einstellungen werden übernommen;
   für ältere DLLs werden zusätzlich passende Rückfallwerte gespeichert.
 
-Unter **Optionen** lassen sich **HH**, **MM**, **SS**, **mmm** und **FF** einzeln
-ein- und ausschalten. Beispielsweise ergeben HH + MM + SS + mmm eine Anzeige
+Unter **Optionen** lassen sich **HH**, **MM**, **SS**, **ms** und **FF** einzeln
+ein- und ausschalten. Beispielsweise ergeben HH + MM + SS + ms eine Anzeige
 mit Stunden und Millisekunden; mit FF können auch beide Zusätze sichtbar sein.
 Mindestens ein Feld bleibt an. `FF` zählt
-innerhalb der laufenden Sekunde, standardmäßig bei 25 FPS; die Bildrate ist
-unabhängig wählbar. Bei 120 FPS braucht der Frameanteil drei Stellen. Das ist
+innerhalb der laufenden Sekunde, standardmäßig bei 25 FPS. Ein Klick auf die
+angezeigte Bildrate schaltet zur nächsten weiter. Bei 120 FPS braucht der
+Frameanteil drei Stellen. Das ist
 eine Anzeige, kein SMPTE-Import und kein framegenauer Seek. Ein durchreichender
 Videofilter des Wellenform-Ausgabefensters entfernt das Vollbild-Doppelklicksignal
 auf den Bedienelementen und der Wellenform, nicht außerhalb dieses Bereichs.
 Die Ausgabe nutzt vorläufig 800 × 450 (16:9), ohne
 Animation oder gesondertes hochauflösendes Textrendering.
 
-Jedes Feld behält seinen Platz. Ohne `HH` laufen die Minuten über `59` weiter
+Laufende Zeit und Gesamtdauer bleiben fest ausgerichtet. Ohne `HH` laufen die Minuten über `59` weiter
 (`59:59` → `60:00`); zusätzliche Stellen wachsen nach links. Rechts von
-den Sekunden stehen die Frames und danach die Millisekunden. Ein fester Abstand
+den Sekunden stehen die Frames mit `f` und die Millisekunden mit `ms`, optisch
+abgesetzt wie in `00:13 | 18f | 720ms`. Doppelpunkte trennen nur Stunden, Minuten und Sekunden. Ein fester Abstand
 trennt laufende Zeit und Gesamtdauer. Die gewählte Kombination bleibt gespeichert.
+
+## Videomodus
+
+Nach Installation per Setup im Windows-Startmenü unter **VLC Waveform →
+VLC mit Video-Wellenform** starten. Der Eintrag verwendet den installierten
+VLC mit Softwaredecodierung und Direct3D11 nur für diese Instanz.
+Zum manuellen Einschalten **Audio → Visualisierungen → Wellenform** wählen.
+
+### Getrennter Entwicklungsstart
+
+`build.ps1 -VideoCandidate` schreibt nach `bin-video-candidate/`.
+`VLC-Videotest.cmd` startet per Doppelklick das portable VLC mit eigenem Profil,
+eigener Plugin-Kopie und Softwaredecodierung. Per PowerShell geht es auch direkt
+mit `start-video-candidate.ps1 -Media <Datei>`. Der Teststart aktiviert die
+Wellenform bei Videodateien automatisch. Das Bild erscheint verkleinert und
+unverzerrt über der klickbaren Wellenform.
+**Klappe** blendet mögliche Klappenmarken ein; flache Stellen sind im Pegelbild
+sichtbar. Die Wellenform sitzt über der durchgehenden Klickleiste, die
+Bedienung darunter. **Optionen** blendet die Sprachwahl neben der Schaltfläche
+und die Zeitcode-Optionen neben der Uhr ein; die Videogröße bleibt gleich.
+VLCs schwebende Vollbildleiste bleibt verfügbar. Wenn sie die Zeitcode-Zeile
+verdeckt, lässt sie sich in VLC an eine freie Stelle ziehen.
+**Aus** oder Deaktivieren im VLC-Menü stellt das normale Bild wieder her.
+Nach Klick auf **Aus** erscheint der Menüpfad zum Wiedereinschalten neun
+Sekunden lang auf dunklem Hintergrund im Bild:
+**Audio → Visualisierungen → Wellenform**.
+Der normale VLC-Start aktiviert den Videomodus nicht automatisch.
+
+Die Analyse verwendet die erste Audiospur einer Datei. Geprüft sind MP4 und
+MKV mit H.264/AAC, SDR und Softwaredecodierung. Hardwaredecodierung lässt das
+Video unverändert; hochauflösende Videos können im Softwaremodus stärker auf
+die CPU gehen. Streams und weitere Videoformate sind nicht zugesichert.
 
 ## Referenzstand 1.0.4 (10.11.2026)
 
