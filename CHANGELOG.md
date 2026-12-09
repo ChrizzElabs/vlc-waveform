@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 - 2026-12-09
+
+- Fix direct video opens: a saved enabled waveform appears without reselecting
+  the VLC menu item. A saved **Off** remains off.
+- Audio and video show the same controls, colors, time display and seek bar.
+  The waveform is shorter below the video.
+
 ## 1.1.1 - 2026-12-09
 
 - Start VLC as usual for both audio and video. Select **Audio > Visualizations >

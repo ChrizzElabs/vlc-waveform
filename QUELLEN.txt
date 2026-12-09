@@ -37,12 +37,13 @@ VLC Waveform - passende Quellen und Bauinformationen
    plugin\ enthaelt die passenden nativen Plugin-Baudateien.
 
 DOWNLOADSEITEN-TEXT (als Beschreibung zusammen mit dem Installer verwendbar)
-VLC Waveform 1.1.1 zeigt eine klickbare Wellenform fuer Audio und Video in
+VLC Waveform 1.1.2 zeigt eine klickbare Wellenform fuer Audio und Video in
 VLC 3.x x64 unter Windows. Im Videomodus liegt sie kompakt unter dem Bild.
-VLC normal starten und Audio > Visualisierungen > Wellenform waehlen.
+Eine eingeschaltete Wellenform erscheint beim direkten Oeffnen eines Videos.
+Gespeichertes Aus bleibt aus; die Bedienung ist bei Audio und Video gleich.
 Plugin GPL-2.0-or-later, FFmpeg-Audiodecoder LGPL-2.1-or-later.
 Die jeweils passenden vollstaendigen Quellen und Lizenztexte sind direkt im
 Offline-Installer enthalten und werden unter VLCWaveform\source installiert.
-Optionaler separater Quelldownload: VLC-Waveform-Quellen-1.1.1.zip.
+Optionaler separater Quelldownload: VLC-Waveform-Quellen-1.1.2.zip.
 VLC muss separat installiert sein. Kein Browser, kein Hintergrunddienst.
 Das Setup ist nicht digital signiert; Windows kann einen Warnhinweis anzeigen.

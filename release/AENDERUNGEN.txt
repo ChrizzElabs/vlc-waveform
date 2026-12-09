@@ -1,3 +1,9 @@
+VLC Waveform 1.1.2 - Direktstart und gemeinsame Bedienung
+- Beim direkten Oeffnen eines Videos erscheint die gespeicherte aktive
+  Wellenform ohne erneute Auswahl. Gespeichertes Aus bleibt aus.
+- Audio und Video haben dieselben Menues, Farben, Zeitfelder und Klickleiste.
+  Unter dem Video ist nur die Wellenform flacher.
+
 VLC Waveform 1.1.1 - Ein VLC-Start fuer Audio und Video
 - In VLC normal oeffnen und Audio > Visualisierungen > Wellenform waehlen.
 - Video-Wellenform mit D3D11VA in VLC 3.0.24 x64; Softwaredecodierung

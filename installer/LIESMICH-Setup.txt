@@ -1,7 +1,7 @@
-VLC Waveform 1.1.1 - Windows-Setup
+VLC Waveform 1.1.2 - Windows-Setup
 
 INSTALLATION
-VLC schliessen, VLC-Waveform-Setup-1.1.1-x64.exe doppelt anklicken und
+VLC schliessen, VLC-Waveform-Setup-1.1.2-x64.exe doppelt anklicken und
 dem Assistenten folgen. VLC 3.x (64 Bit) muss bereits installiert sein.
 Der VLC-Ordner wird automatisch vorgeschlagen und kann angepasst werden.
 Keine Administratorrechte, kein Download waehrend der Installation.
@@ -23,8 +23,9 @@ Bei langsamem NAS kann dieses einmalige Einlesen vor Wiedergabestart dauern.
 Groessere Dateien, lokale Dateien und andere Formate bleiben unveraendert.
 
 VIDEO
-VLC normal starten, Video oeffnen und Audio > Visualisierungen >
-Wellenform waehlen. Die Wellenform sitzt unter dem Bild im selben Fenster.
+Video wie gewohnt oeffnen. Ist die Wellenform eingeschaltet, erscheint sie
+direkt unter dem Bild. Gespeichertes Aus bleibt aus. Audio und Video haben
+dieselben Menues; unter dem Video ist die Wellenform flacher.
 Klick auf Wellenform oder Leiste setzt die Position, auch in Pause.
 Aus stellt das volle Bild wieder her. Verdeckende VLC-Vollbildleiste bei
 Bedarf verschieben. Optionen: Sprache, Zeitfelder und eine FPS-Taste.

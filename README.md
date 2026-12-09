@@ -5,9 +5,9 @@
 VLC Waveform displays the waveform of an entire file directly inside VLC, either
 for audio on its own or in a compact panel below the video.
 
-Open VLC normally for both audio and video. Choose **Audio → Visualizations →
-Wellenform** to turn on the waveform. Click the waveform to jump to that
-position; playback remains paused if it was paused before the click.
+Open an audio or video file as usual. If the waveform was enabled, it appears
+automatically. Choose **Audio → Visualizations → Wellenform** to turn it back on.
+Click the waveform to jump to that position, even while paused.
 
 ![VLC Waveform in VLC (version 1.0.4)](docs/screenshot.png)
 
@@ -47,10 +47,11 @@ Download the latest installer from the [GitHub Releases](https://github.com/Chri
 
 The offline installer requires no administrator privileges and installs the plugin for the current user.
 
-Open an audio or video file in the usual VLC window. Select **Audio >
-Visualizations > Wellenform** (German: **Audio > Visualisierungen > Wellenform**)
-to show it. For video, **Off** restores the full picture and briefly shows how
-to turn the panel back on. If VLC's fullscreen controller covers the panel,
+Open an audio or video file in the usual VLC window. The saved on/off setting
+applies to both. Re-enable the waveform with **Audio > Visualizations > Wellenform**
+(German: **Audio > Visualisierungen > Wellenform**). The controls are identical;
+only the waveform is shorter below a video. **Off** restores the full picture
+and briefly shows how to turn the panel back on. If VLC's fullscreen controller covers the panel,
 drag it to a clear spot. Updating removes the separate video shortcut from 1.1.0.
 
 The video panel has been tested with local SDR H.264/AAC MP4 and MKV in
@@ -80,7 +81,7 @@ The distribution includes FFmpeg 9.0.2 audio-decoding components.
 
 This repository contains the plugin, installer and packaging sources plus build documentation (see `plugin/README.md`, `installer/README.md`, `decoder/README.md` and `QUELLEN.txt`).
 
-The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. These archives are included in `VLC-Waveform-Quellen-1.1.1.zip`.
+The release contains a separate, complete source archive, including the corresponding sources for the distributed components: upstream source archives, toolchain runtime sources and LGPL relink objects. These archives are included in `VLC-Waveform-Quellen-1.1.2.zip`.
 
 ## Licensing
 

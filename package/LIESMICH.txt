@@ -1,4 +1,4 @@
-VLC Waveform 1.1.1 - natives Plugin fuer VLC 3, Windows 64 Bit
+VLC Waveform 1.1.2 - natives Plugin fuer VLC 3, Windows 64 Bit
 
 INSTALLATION
 1. VLC schliessen.
@@ -30,9 +30,11 @@ Bei Pause bleibt der Ton pausiert; ein Ausgabewechsel kann bis zum Fortsetzen
 warten. Klick setzt die Position, Leertaste spielt/pausiert. Kein Zoom/Ziehen.
 
 VIDEO-WELLENFORM
-VLC normal starten, Video oeffnen und Audio > Visualisierungen >
-Wellenform waehlen.
-Die Wellenform ist unter dem Bild im selben Fenster; Aus gibt das Bild frei.
+Video in VLC direkt oder ueber das Menue oeffnen. Die zuvor eingeschaltete
+Wellenform erscheint automatisch; gespeichertem Aus folgt das volle Bild.
+Wieder einschalten: Audio > Visualisierungen > Wellenform.
+Audio und Video haben dieselbe Bedienung. Unter Video ist die Wellenform
+flacher; Aus gibt das volle Bild frei.
 Die schwebende Vollbildleiste von VLC kann beim Ueberdecken verschoben werden.
 
 NAS-MP3-VORLESEPUFFER (1.0.3)

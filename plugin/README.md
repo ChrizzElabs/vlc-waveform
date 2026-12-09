@@ -28,7 +28,7 @@ offiziellen VLC-3.0.24-Quellarchiv und die Importdefinition aus der Laufzeit-DLL
 `build.ps1` kompiliert die Plugin-DLL damit.
 Die Downloads liegen ausschließlich im OpenCode-Temp-Ordner.
 
-Weitergabefassung 1.1.0: `build.ps1 -Release` schreibt separat nach
+`build.ps1 -Release` schreibt separat nach
 `bin-release`, ohne Debugdaten und mit neutralisierten Compilerpfaden.
 Die Minimalfassung entfernt Zoom/Dragging, zeichnet nur bei Änderungen und
 zwischenspeichert die statische Wellenform. Im ausgelieferten
@@ -76,10 +76,11 @@ trennt laufende Zeit und Gesamtdauer. Die gewählte Kombination bleibt gespeiche
 
 ## Videomodus
 
-VLC wie gewohnt starten und das Video öffnen. **Audio → Visualisierungen →
-Wellenform** schaltet die Ansicht im selben Fenster ein. Bei Audio wird
-dieselbe Menüfunktion verwendet. Das Setup ändert die Einstellung für
-Hardwaredecodierung nicht.
+VLC wie gewohnt starten oder die Datei direkt öffnen. Eine zuvor eingeschaltete
+Wellenform erscheint auch unter Video automatisch; ein gespeichertes **Aus**
+bleibt aus. **Audio → Visualisierungen → Wellenform** schaltet sie wieder ein.
+Audio und Video verwenden dieselben Bedienelemente; unter dem Video ist nur
+die Wellenform flacher. Das Setup ändert die Hardwaredecodierung nicht.
 
 ### Getrennter Entwicklungsstart
 
@@ -99,7 +100,6 @@ verdeckt, lässt sie sich in VLC an eine freie Stelle ziehen.
 Nach Klick auf **Aus** erscheint der Menüpfad zum Wiedereinschalten neun
 Sekunden lang auf dunklem Hintergrund im Bild:
 **Audio → Visualisierungen → Wellenform**.
-Der normale VLC-Start aktiviert den Videomodus nicht automatisch.
 
 Die Analyse verwendet die erste Audiospur. Geprüft sind lokale SDR-MP4/MKV
 mit H.264/AAC und Direct3D11-Ausgabe in VLC 3.0.24 x64, mit D3D11VA oder
