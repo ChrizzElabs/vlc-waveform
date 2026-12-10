@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3 - 2026-12-10
+
+- English and German install and uninstall flows for Setup and ZIP.
+- Keep the 1.1.2 playback engine and waveform panel unchanged.
+
 ## 1.1.2 - 2026-12-09
 
 - Fix direct video opens: a saved enabled waveform appears without reselecting

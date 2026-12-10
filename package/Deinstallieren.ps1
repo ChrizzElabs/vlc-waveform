@@ -1,10 +1,12 @@
 [CmdletBinding()]
-param([switch]$TestMode)
+param([switch]$TestMode, [ValidateSet('de','en','german','english')][string]$Language)
 $ErrorActionPreference = 'Stop'
-if (Get-Process vlc -ErrorAction SilentlyContinue) { throw 'Bitte VLC vor der Deinstallation schliessen.' }
+. (Join-Path $PSScriptRoot 'SetupLanguage.ps1')
+$messages = Get-WaveformSetupMessages $Language
+if (Get-Process vlc -ErrorAction SilentlyContinue) { throw $messages.CloseUninstall }
 $root = Join-Path $env:LOCALAPPDATA 'VLCWaveform'
 $statePath = Join-Path $root 'native-install-state.json'
-if (-not (Test-Path $statePath)) { Write-Host 'Keine native Installation registriert.'; exit 0 }
+if (-not (Test-Path $statePath)) { Write-Host $messages.NoInstallation; return }
 $state = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
 $text = [IO.File]::ReadAllText($state.vlcrc)
 foreach ($prop in $state.installed.PSObject.Properties) {
@@ -31,5 +33,5 @@ $env:VLC_PLUGIN_PATH = $new
 foreach ($p in @((Join-Path $state.pluginPath 'libwaveform_plugin.dll'),(Join-Path $root 'decoder\ffmpeg.exe'),$statePath)) {
   if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
 }
-Write-Host 'Native Wellenform entfernt. Backups und Cache bleiben erhalten.' -ForegroundColor Green
-Write-Host 'Nach der Deinstallation Explorer/Programme gegebenenfalls neu starten.'
+Write-Host $messages.Removed -ForegroundColor Green
+Write-Host $messages.RestartExplorer

@@ -1,3 +1,57 @@
+VLC Waveform - Release history / Versionshinweise
+
+ENGLISH
+
+1.1.3 - English and German installation
+- Setup suggests the Windows display language and offers English and German.
+- Setup, uninstall, command-line messages and packaged guides support both
+  languages. Playback and the existing panel language switch are unchanged.
+
+1.1.2 - Direct opens and shared controls
+- Direct video opens honor the saved on/off setting without another menu click.
+- Audio and video share the same controls. The waveform is shorter below video.
+
+1.1.1 - One VLC launch for audio and video
+- Direct3D11 composition with D3D11VA; software decoding remains supported.
+- Setup removes the old video shortcut and preserves VLC's decoder preference.
+
+1.1.0 - Waveform below video
+- Clickable waveform and seek bar in the same window, including while paused.
+- Separate video launcher with software decoding. Off restores full video.
+- Contour, Pulse, Grid, color, slate and separate time fields apply to video.
+- Tested with local SDR H.264/AAC MP4/MKV in VLC 3 x64 with Direct3D11.
+
+1.0.5 - Shapes, slates and time fields
+- One Wellenform menu entry; explicit re-enabling starts in Contour.
+- Three shapes with independent colors and optional slate markers.
+- Independent time fields and FPS; minutes continue past 59 when hours are off.
+- Cache saved only after the decoder completes successfully.
+
+1.0.4 - Native controls and views
+- Native Off button, three views and saved settings independent of VLC.
+- Re-enabling and seek preserve pause; native asynchronous rendering.
+- Disabling it stops new analysis and buffering without interrupting loaded audio.
+
+1.0.3 - MP3 read-ahead on network shares
+- UNC MP3 files up to 16 MiB can be buffered in RAM in the same plugin.
+- Playback then reads from memory; local and larger files are unaffected.
+
+1.0.2 - Minimal display
+- Removed zoom and drag; an 800x240 display redraws only when needed.
+- Waveform caching, background decoder, matching sources and licenses retained.
+
+1.0.1 - Previous build
+- Replaced the general FFmpeg build with the project's restricted audio build.
+- Matching source and build records bundled, release DLL built without debug
+  data or private build paths.
+
+DEUTSCH
+
+VLC Waveform 1.1.3 - Deutsch und Englisch bei Installation und Deinstallation
+- Der Assistent schlaegt die Windows-Anzeigesprache vor und bietet beide Sprachen an.
+- Setup, Deinstallation, Befehlsmeldungen und Pakettexte sind zweisprachig.
+  Wiedergabe und die vorhandene Sprachwahl im Wellenform-Panel bleiben gleich.
+
 VLC Waveform 1.1.2 - Direktstart und gemeinsame Bedienung
 - Beim direkten Oeffnen eines Videos erscheint die gespeicherte aktive
   Wellenform ohne erneute Auswahl. Gespeichertes Aus bleibt aus.

@@ -6,7 +6,7 @@ import struct
 import tarfile
 import urllib.request
 
-tools = Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode/vlc-native-tools'
+tools = Path(os.environ['VLC_WAVEFORM_TOOLS']) if os.environ.get('VLC_WAVEFORM_TOOLS') else Path(os.environ['LOCALAPPDATA']) / 'Temp/opencode/vlc-native-tools'
 runtime = tools / 'vlc-3.0.24'
 sdk = runtime / 'sdk'
 archive = tools / 'vlc-3.0.24.tar.xz'

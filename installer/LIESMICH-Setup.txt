@@ -1,10 +1,14 @@
-VLC Waveform 1.1.2 - Windows-Setup
+VLC Waveform 1.1.3 - Windows-Setup
+English instructions: README-Setup.txt
 
 INSTALLATION
-VLC schliessen, VLC-Waveform-Setup-1.1.2-x64.exe doppelt anklicken und
+VLC schliessen, VLC-Waveform-Setup-1.1.3-x64.exe doppelt anklicken und
 dem Assistenten folgen. VLC 3.x (64 Bit) muss bereits installiert sein.
 Der VLC-Ordner wird automatisch vorgeschlagen und kann angepasst werden.
 Keine Administratorrechte, kein Download waehrend der Installation.
+Der erste Dialog bietet Deutsch und English an. Vorausgewaehlt ist die
+Windows-Anzeigesprache, bei anderen Sprachen English. Per Kommandozeile:
+VLC-Waveform-Setup-1.1.3-x64.exe /LANG=german (oder /LANG=english).
 
 BEDIENUNG
 Audiodatei in VLC oeffnen. Die Wellenform erscheint im VLC-Anzeigefeld.
@@ -35,6 +39,7 @@ VLC schliessen. Unter Windows > Einstellungen > Apps > Installierte Apps
 "VLC Waveform" entfernen. Alternativ im Startmenue "VLC Waveform entfernen".
 Einstellungs-Backups und Wellenform-Cache bleiben absichtlich erhalten.
 Setup beendet niemals laufende VLC-Fenster.
+Die Deinstallation verwendet die beim Setup gewaehlte Sprache.
 
 INSTALLATIONSORT
 %LOCALAPPDATA%\VLCWaveform

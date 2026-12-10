@@ -1,14 +1,14 @@
 [CmdletBinding()]
-param([switch]$Release)
+param([switch]$Release, [switch]$Candidate, [switch]$VideoCandidate)
 $ErrorActionPreference = 'Stop'
-$tools = Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools'
+$tools = if ($env:VLC_WAVEFORM_TOOLS) { $env:VLC_WAVEFORM_TOOLS } else { Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools' }
 $zig = Join-Path $tools 'zig-windows-x86_64-0.13.0\zig.exe'
 $sdk = Join-Path $tools 'vlc-3.0.24\sdk'
 if (-not (Test-Path $zig) -or -not (Test-Path $sdk)) { throw 'Run native\prepare-tools.ps1 first' }
-$stage = Join-Path $tools $(if ($Release) { 'release-build' } else { 'build' })
+$stage = Join-Path $tools $(if ($VideoCandidate) { 'video-build' } elseif ($Candidate) { 'candidate-build' } elseif ($Release) { 'release-build' } else { 'build' })
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'waveform.c') $stage -Force
-$out = Join-Path $PSScriptRoot $(if ($Release) { 'bin-release' } else { 'bin' })
+$out = Join-Path $PSScriptRoot $(if ($VideoCandidate) { 'bin-video-candidate' } elseif ($Candidate) { 'bin-candidate' } elseif ($Release) { 'bin-release' } else { 'bin' })
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 & $zig dlltool -m i386:x86-64 -d (Join-Path $sdk 'lib\vlccore.def') -l (Join-Path $sdk 'lib\libvlccore.a')
 if ($LASTEXITCODE -ne 0) { throw 'Import library generation failed' }

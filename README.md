@@ -43,6 +43,9 @@ Other operating systems and VLC 4.x are not supported.
 
 ## Download and Installation
 
+The installer offers **English** and **Deutsch** and preselects the Windows
+display language when supported. The uninstaller remembers the setup language.
+
 Download the latest installer from the [GitHub Releases](https://github.com/ChrizzElabs/vlc-waveform/releases) section.
 
 The offline installer requires no administrator privileges and installs the plugin for the current user.

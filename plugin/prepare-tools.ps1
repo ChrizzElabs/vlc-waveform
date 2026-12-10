@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$tools = Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools'
+$tools = if ($env:VLC_WAVEFORM_TOOLS) { $env:VLC_WAVEFORM_TOOLS } else { Join-Path $env:LOCALAPPDATA 'Temp\opencode\vlc-native-tools' }
 New-Item -ItemType Directory -Force -Path $tools | Out-Null
 $wc = New-Object Net.WebClient
 try {

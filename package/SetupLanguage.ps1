@@ -1,0 +1,53 @@
+﻿function Get-WaveformSetupMessages([string]$Language) {
+  if (-not $Language) { $Language = (Get-UICulture).TwoLetterISOLanguageName }
+  if ($Language -in 'de','german') {
+    return @{
+      Language = 'de'
+      CloseInstall = 'Bitte VLC vor der Installation vollständig schließen.'
+      CloseUninstall = 'Bitte VLC vor der Deinstallation schließen.'
+      Running = 'Bitte VLC vollständig schließen und erneut versuchen. Setup beendet keine laufenden Programme.'
+      VlcNotFound = 'VLC wurde nicht gefunden. Bitte den Ordner mit -VlcDirectory angeben.'
+      MissingExecutable = 'Im ausgewählten Ordner wurde vlc.exe nicht gefunden.'
+      WrongVersion = 'Dieses Plugin benötigt VLC 3.x.'
+      WrongArchitecture = 'Bitte VLC in der 64-Bit-Version verwenden.'
+      MissingConfig = 'Bitte VLC einmal starten und schließen, damit die Einstellungen angelegt werden.'
+      IncompletePackage = 'Paket unvollständig: {0}'
+      WrongHash = 'Paket-Prüfsumme stimmt nicht: {0}. Bitte das ZIP erneut entpacken.'
+      MissingHashes = 'Paket-Prüfsummen fehlen (SHA256.json).'
+      Installed = 'VLC Waveform wurde installiert.'
+      OpenVlc = 'VLC wie gewohnt starten und eine Audio- oder Videodatei öffnen.'
+      RestartLauncher = 'Bereits laufende Programme, aus denen VLC gestartet wird, gegebenenfalls neu starten.'
+      Uninstall = 'Deinstallation:'
+      NoInstallation = 'Keine native Installation registriert.'
+      Removed = 'VLC Waveform wurde entfernt. Sicherungen und Cache bleiben erhalten.'
+      RestartExplorer = 'Nach der Deinstallation Explorer oder Programme gegebenenfalls neu starten.'
+      WrongInstallDir = 'Der Installationsordner muss %LOCALAPPDATA%\VLCWaveform sein.'
+      MissingState = 'Die Einrichtung hat keinen Installationsnachweis angelegt.'
+      Completed = 'Erfolgreich abgeschlossen.'
+    }
+  }
+  return @{
+    Language = 'en'
+    CloseInstall = 'Close VLC completely before installing.'
+    CloseUninstall = 'Close VLC before uninstalling.'
+    Running = 'Close VLC completely and try again. Setup does not close running applications.'
+    VlcNotFound = 'VLC was not found. Specify its folder with -VlcDirectory.'
+    MissingExecutable = 'The selected folder does not contain vlc.exe.'
+    WrongVersion = 'This plugin requires VLC 3.x.'
+    WrongArchitecture = 'Use the 64-bit version of VLC.'
+    MissingConfig = 'Start and close VLC once so it can create its settings.'
+    IncompletePackage = 'Package is incomplete: {0}'
+    WrongHash = 'Package checksum mismatch: {0}. Extract the ZIP again.'
+    MissingHashes = 'The package checksums are missing (SHA256.json).'
+    Installed = 'VLC Waveform was installed.'
+    OpenVlc = 'Open VLC as usual and open an audio or video file.'
+    RestartLauncher = 'If you launch VLC from another program, restart that program if it was already running.'
+    Uninstall = 'Uninstall:'
+    NoInstallation = 'No native installation is registered.'
+    Removed = 'VLC Waveform was removed. Backups and cache were kept.'
+    RestartExplorer = 'Restart Explorer or other programs after uninstalling if needed.'
+    WrongInstallDir = 'The installation folder must be %LOCALAPPDATA%\VLCWaveform.'
+    MissingState = 'Setup did not create its installation record.'
+    Completed = 'Completed successfully.'
+  }
+}

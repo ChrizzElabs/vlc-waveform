@@ -1,4 +1,34 @@
-VLC Waveform - Lizenzen und Weitergabe
+VLC Waveform - Licenses and redistribution / Lizenzen und Weitergabe
+
+ENGLISH
+
+The package contains the complete corresponding FFmpeg source in
+source\ffmpeg as well as the plugin source, build records and runtime notices.
+Setup installs these documents under VLCWaveform\source.
+
+VLC Waveform plugin: GPL-2.0-or-later; see COPYING.txt.
+FFmpeg 9.0.2: LGPL-2.1-or-later; see decoder. It runs as a separate program
+and is not linked into the plugin. The bundled audio build does not use external
+codec libraries, the --enable-gpl or --enable-nonfree options, or networking.
+For MinGW, GCC and Zig runtime notices and sources, see decoder\notices and
+source\runtime. The installer uses Inno Setup (Jordan Russell/Martijn Laan);
+its license is decoder\notices\Inno-Setup-License.txt, https://jrsoftware.org/.
+
+For unchanged redistribution, share the complete installer or ZIP. Keep
+source archives, license texts and attribution with the binaries. If you
+make changes, update the matching source and build instructions. See the
+description in source\QUELLEN.txt for a download page.
+
+VLC itself is not included; install VLC 3.x x64 separately. This independent
+plugin is not an official VideoLAN product. FFmpeg is a trademark of Fabrice
+Bellard; VLC/VideoLAN marks belong to their respective owners. Third-party
+code is not claimed as exclusive property.
+
+The software is unsigned and provided without warranty or paid support.
+The included free licenses govern your rights. Patent and trademark rules
+can vary by country and use.
+
+DEUTSCH
 
 Dieses Paket enthaelt die passenden vollstaendigen FFmpeg-Quellen direkt
 unter source\ffmpeg\ sowie Pluginquellen, Bauanleitungen und Laufzeithinweise.
@@ -30,5 +60,3 @@ beigefuegten freien Lizenzen gewaehrten Rechte. Die Software ist unsigniert.
 Codec-Patent-/Markenfragen koennen von Land und Einsatz abhaengen; diese
 technische Lizenzdokumentation ist keine weltweite juristische Freigabe.
 
-Es wurde nichts oeffentlich hochgeladen. Der Besitzer entscheidet selbst ueber
-Ort und Zeitpunkt einer Veroeffentlichung.

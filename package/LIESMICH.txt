@@ -1,10 +1,14 @@
-VLC Waveform 1.1.2 - natives Plugin fuer VLC 3, Windows 64 Bit
+VLC Waveform 1.1.3 - natives Plugin fuer VLC 3, Windows 64 Bit
+English instructions: README.txt
 
 INSTALLATION
 1. VLC schliessen.
 2. ZIP vollstaendig entpacken, dann Installieren.cmd doppelt anklicken
    (keine Administratorrechte erforderlich).
 3. VLC normal starten und eine Audio- oder Videodatei oeffnen.
+   Die Meldungen folgen der Windows-Anzeigesprache (Deutsch, sonst Englisch).
+   Sprachwahl in der Eingabeaufforderung: Installieren.cmd -Language de
+   oder Install.cmd -Language en.
 
 BEDIENUNG
 Die Wellenform erscheint in VLCs eigenem Anzeigefeld.
@@ -47,7 +51,7 @@ die getrennte Wellenformanalyse kann die Originaldatei weiterhin einmal lesen.
 Fuer Netzwerkstreams ohne lokale Datei gibt es keine Gesamt-Wellenform.
 
 DEINSTALLATION
-VLC schliessen, Deinstallieren.cmd starten.
+VLC schliessen, Deinstallieren.cmd starten (optional mit -Language de oder en).
 Vor der Installation werden Einstellungen gesichert. Spaeter durch den
 Benutzer geaenderte Optionen werden nicht blind zurueckgesetzt.
 
