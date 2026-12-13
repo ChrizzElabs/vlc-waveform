@@ -105,3 +105,7 @@ It is not developed, maintained, affiliated with or endorsed by VideoLAN.
 ## Feedback
 
 Bug reports and suggestions are welcome through GitHub Issues.
+
+## Support
+
+[Support ChrizzElabs on Ko-fi](https://ko-fi.com/chrizzelabs) with a voluntary contribution. Contributions do not unlock access or perks.
